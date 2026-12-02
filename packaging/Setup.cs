@@ -138,6 +138,10 @@ namespace WordGitSetup
     {
         private readonly Payload payload;
         private readonly TextBox log = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill };
+        private readonly TableLayoutPanel failure = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Visible = false };
+        private readonly Label failureTitle = new Label { Dock = DockStyle.Fill, AutoSize = true, AccessibleName = "失败标题" };
+        private readonly TextBox failureDetails = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
+            Dock = DockStyle.Fill, AccessibleName = "失败原因与解决方法" };
         private readonly Button install = new Button { Text = "安装 / 更新", AutoSize = true };
         private readonly Button uninstall = new Button { Text = "卸载", AutoSize = true };
         private readonly Button check = new Button { Text = "检查环境", AutoSize = true };
@@ -187,7 +191,18 @@ namespace WordGitSetup
             location.SetColumnSpan(locationHint, 2);
             layout.Controls.Add(location, 0, 3);
             log.Text = uninstallMode ? "点击“卸载”移除插件，版本历史和审阅稿会保留。" : "正在检查运行环境和安装文件……";
-            layout.Controls.Add(log, 0, 4);
+            var resultArea = new Panel { Dock = DockStyle.Fill };
+            failure.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            failure.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            failure.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            failureTitle.Font = new Font(Font, FontStyle.Bold);
+            failureTitle.ForeColor = SystemInformation.HighContrast ? SystemColors.WindowText : Color.DarkRed;
+            failureTitle.Margin = new Padding(0, 0, 0, 6);
+            failure.Controls.Add(failureTitle, 0, 0);
+            failure.Controls.Add(failureDetails, 0, 1);
+            resultArea.Controls.Add(log);
+            resultArea.Controls.Add(failure);
+            layout.Controls.Add(resultArea, 0, 4);
             layout.Controls.Add(progress, 0, 5);
             var buttons = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 12, 0, 0), WrapContents = true };
             foreach (var button in new[] { install, uninstall, check, close }) { button.Padding = new Padding(8, 3, 8, 3); buttons.Controls.Add(button); }
@@ -251,22 +266,74 @@ namespace WordGitSetup
             parent.Controls.Add(link);
         }
 
-        private async void Run(string mode, string selectedDirectory = null)
+        private void ShowFailure(string mode, string output, int? exitCode = null)
+        {
+            failureTitle.Text = mode == "-CheckOnly" ? "环境检查失败" : mode == "-Uninstall" ? "卸载失败" : "安装 / 更新失败";
+            var details = (output ?? "").Trim();
+            string reason;
+            var advice = FailureAdvice(details, out reason);
+            failureDetails.Text = "失败原因：" + reason + "\r\n\r\n解决方法：" + advice +
+                (exitCode.HasValue ? "\r\n\r\n退出代码：" + exitCode.Value : "") +
+                (String.IsNullOrEmpty(details) || reason == details ? "" : "\r\n\r\n详细输出：\r\n" + details);
+            failureDetails.Select(0, 0);
+            log.Visible = false;
+            failure.Visible = true;
+            failure.BringToFront();
+        }
+
+        private static string FailureAdvice(string details, out string reason)
+        {
+            var rules = new[]
+            {
+                new { Match = "关闭所有 Word 窗口", Advice = "保存文档并退出所有 Word 窗口，再重试。" },
+                new { Match = "关闭所有 WPS 文字窗口", Advice = "保存文档并退出所有 WPS 文字窗口，再重试。" },
+                new { Match = "未找到 Windows 桌面版 Microsoft Word", Advice = "先安装桌面版 Word。仅使用 WPS 时，请按 WPS 独立安装说明操作。" },
+                new { Match = "需要 .NET Framework", Advice = "使用安装窗口中的下载链接安装 .NET Framework 4.8 或更新版本，再检查环境。" },
+                new { Match = "Git for Windows", Advice = "使用安装窗口中的下载链接安装或修复 Git for Windows 2.51 或更新版本，再检查环境。" },
+                new { Match = "需要 2.51 或更新版本", Advice = "升级 Git for Windows 至 2.51 或更新版本，再检查环境。" },
+                new { Match = "WORDGIT_GIT", Advice = "检查自定义 Git 路径是否指向有效的 git.exe，或移除该设置后重试。" },
+                new { Match = "当前目录和目标目录都有历史", Advice = "保留当前数据目录，或选择空目录迁移。不要删除任何仓库来绕过检查。" },
+                new { Match = "数据目录不可用", Advice = "重新连接存放历史的磁盘，确认当前数据目录可以访问后再重试。" },
+                new { Match = "数据目录迁移未完成", Advice = "查看详细输出，确认数据目录可访问且可写，并遵循其中的目录限制。" },
+                new { Match = "校验失败", Advice = "重新下载安装包；如果使用 ZIP，请完整解压后再运行安装程序。" },
+                new { Match = "缺少 bin", Advice = "重新下载安装包；如果使用 ZIP，请完整解压后再运行安装程序。" },
+                new { Match = "Access is denied", Advice = "确认当前账户能写入所选数据目录和本机应用数据目录，请勿删除已有历史。" },
+                new { Match = "拒绝访问", Advice = "确认当前账户能写入所选数据目录和本机应用数据目录，请勿删除已有历史。" }
+            };
+            var lines = details.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var rule in rules)
+                foreach (var line in lines)
+                    if (line.IndexOf(rule.Match, StringComparison.OrdinalIgnoreCase) >= 0 && !line.TrimStart().StartsWith("+"))
+                    {
+                        reason = line.Trim();
+                        return rule.Advice;
+                    }
+            reason = String.IsNullOrEmpty(details) ? "安装程序没有返回错误详情。" : "未能识别具体原因，请查看下方详细输出。";
+            return "先保存文档并关闭 Word 和 WPS，再试一次。如果仍失败，请复制详细输出和退出代码反馈。";
+        }
+
+        internal async void Run(string mode, string selectedDirectory = null)
         {
             if (busy) return;
             busy = true;
             foreach (var button in new[] { install, uninstall, check, close }) button.Enabled = false;
             browse.Enabled = dataDirectory.Enabled = false;
             progress.Visible = true;
+            failure.Visible = false;
+            log.Visible = true;
             log.Text = mode == "-Uninstall" ? "正在卸载插件，保留版本历史……" : mode == "-CheckOnly" ? "正在检查运行环境……" : "正在安装 WordGit……";
             try
             {
                 var result = await Task.Run(() => payload.Run(mode, selectedDirectory));
                 removed = result.Code == 0 && mode == "-Uninstall" || removed && mode == "-CheckOnly";
-                log.Text = result.Output.Trim();
-                if (result.Code != 0) log.AppendText("\r\n\r\n操作未完成。请根据上面的提示处理后重试。");
+                if (result.Code == 0)
+                {
+                    var title = mode == "-CheckOnly" ? "环境检查通过" : mode == "-Uninstall" ? "卸载完成" : "安装 / 更新完成";
+                    log.Text = title + "\r\n\r\n" + result.Output.Trim();
+                }
+                else ShowFailure(mode, result.Output, result.Code);
             }
-            catch (Exception error) { log.Text = "操作未完成：" + error.Message; }
+            catch (Exception error) { ShowFailure(mode, error.Message); }
             finally
             {
                 busy = false;

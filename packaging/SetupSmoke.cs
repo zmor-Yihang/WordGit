@@ -106,6 +106,56 @@ namespace WordGitSetup
                 throw new Exception("Cancelling the disclaimer did not close Setup before installation.");
         }
 
+        private static void VerifySetupFailure(Payload payload)
+        {
+            var script = Path.Combine(payload.Root, "install.ps1");
+            var original = File.ReadAllBytes(script);
+            try
+            {
+                File.WriteAllText(script,
+                    "[Console]::OutputEncoding = [Text.Encoding]::UTF8; [Console]::Error.WriteLine('请先保存并关闭所有 Word 窗口，再安装或更新 WordGit。'); exit 1",
+                    new System.Text.UTF8Encoding(true));
+                using (var form = new SetupForm(payload, false, false) { Opacity = 0, ShowInTaskbar = false })
+                {
+                    form.Size = form.MinimumSize;
+                    form.Show();
+                    var title = All(form).Single(control => control.AccessibleName == "失败标题");
+                    var details = All(form).Single(control => control.AccessibleName == "失败原因与解决方法");
+                    var check = All(form).OfType<Button>().Single(button => button.Text == "检查环境");
+                    form.Run("");
+                    WaitForCheck(check);
+                    if (!title.Visible || title.Text != "安装 / 更新失败" || !details.Visible ||
+                        !details.Parent.ClientRectangle.Contains(details.Bounds) ||
+                        !details.Text.Contains("失败原因：请先保存并关闭所有 Word 窗口") ||
+                        !details.Text.Contains("解决方法：保存文档并退出所有 Word 窗口") || !details.Text.Contains("退出代码：1"))
+                        throw new Exception("Installation failure did not show its reason and recovery steps.");
+
+                    form.Run("-CheckOnly");
+                    WaitForCheck(check);
+                    if (!title.Visible || title.Text != "环境检查失败")
+                        throw new Exception("Environment check failure was not distinguished from installation failure.");
+
+                    File.WriteAllText(script, "exit 0");
+                    form.Run("");
+                    WaitForCheck(check);
+                    if (title.Visible || details.Visible || !All(form).OfType<TextBox>().Any(box => box.Visible && box.Text.StartsWith("安装 / 更新完成")))
+                        throw new Exception("A successful retry did not clear the failure state.");
+                }
+            }
+            finally { File.WriteAllBytes(script, original); }
+        }
+
+        private static void WaitForCheck(Button check)
+        {
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            while (!check.Enabled && timer.ElapsedMilliseconds < 10000)
+            {
+                Application.DoEvents();
+                System.Threading.Thread.Sleep(10);
+            }
+            if (!check.Enabled) throw new Exception("Setup operation timed out.");
+        }
+
         [STAThread]
         private static int Main(string[] args)
         {
@@ -116,6 +166,7 @@ namespace WordGitSetup
                 using (var form = new SetupForm(payload, false, false))
                 {
                     VerifyDisclaimer(payload, args[0]);
+                    VerifySetupFailure(payload);
                     form.ShowInTaskbar = false;
                     form.Opacity = 0;
                     foreach (var size in new[] { new Size(626, 459), new Size(560, 400) })
