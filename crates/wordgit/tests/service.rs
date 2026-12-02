@@ -167,6 +167,150 @@ fn security_checks() {
     }
 }
 
+#[cfg(windows)]
+#[test]
+fn embedded_identity_inherits_independent_history_without_remote() {
+    use serde_json::json;
+    use std::fs;
+    use wordgit_core::history::Repo;
+
+    let service = start();
+    let original = service.home.join("原稿.docx");
+    let copy = service.home.join("副本.docx");
+    let moved = service.home.join("换盘后的稿件.docx");
+    let original_id = "a".repeat(32);
+    let initial_content = docx("原稿内容");
+    fs::write(&original, &initial_content).unwrap();
+    let first = api(&service, "commit", json!({"document": original, "message": "初稿", "documentId": original_id}));
+    assert_eq!(first.status, 200, "{:?}", first.body);
+    let head = &first.body["commit"];
+    let status = api(&service, "status", json!({"document": original}));
+    assert_eq!(status.body["documentId"], original_id);
+    let repo = Repo::open(PathBuf::from(status.body["repository"].as_str().unwrap()), None, None).unwrap();
+    let git = |args: &[&str]| repo.git().invoke(None, None, args).unwrap().checked().unwrap();
+    git(&["config", "remote.origin.url", "https://github.com/example/manuscript.git"]);
+    git(&["config", "branch.main.remote", "origin"]);
+    git(&["config", "branch.main.merge", "refs/heads/main"]);
+    assert_eq!(api(&service, "branch/create", json!({"document": original, "name": "review", "revision": head})).status, 200);
+    fs::write(&original, docx("只有远程保存的版本")).unwrap();
+    let remote = api(&service, "commit", json!({"document": original, "message": "远程稿", "documentId": original_id}));
+    assert_eq!(remote.status, 200, "{:?}", remote.body);
+    let remote_head = remote.body["commit"].as_str().unwrap();
+    git(&["update-ref", "refs/remotes/origin/main", remote_head]);
+    git(&["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+    git(&["update-ref", "refs/heads/main", head.as_str().unwrap()]);
+    git(&["pack-refs", "--all"]);
+
+    fs::write(&copy, docx("复制后编辑过")).unwrap();
+    let linked = api(&service, "history/relink/auto", json!({"document": copy, "documentId": original_id}));
+    assert_eq!(linked.status, 200, "{:?}", linked.body);
+    assert_eq!(linked.body["linked"], true);
+    assert_eq!(linked.body["copied"], true);
+    let copy_id = linked.body["documentId"].as_str().unwrap();
+    assert_ne!(copy_id, original_id);
+    let status = api(&service, "status", json!({"document": copy}));
+    assert_eq!(&status.body["head"], head);
+    assert_eq!(status.body["remote"]["linked"], false);
+    assert_eq!(status.body["workingState"], "changed");
+    assert!(status.body["branches"].as_array().unwrap().contains(&json!("review")));
+    let copy_repo = Repo::open(PathBuf::from(status.body["repository"].as_str().unwrap()), None, None).unwrap();
+    assert!(copy_repo.git().invoke(None, None, &["for-each-ref", "refs/remotes/"]).unwrap().text().unwrap().is_empty());
+    assert_eq!(api(&service, "version/preview", json!({"document": copy, "revision": remote_head})).status, 200);
+    assert_eq!(api(&service, "commit", json!({"document": copy, "message": "副本新提交", "documentId": copy_id})).status, 200);
+    let status = api(&service, "status", json!({"document": original}));
+    assert_eq!(&status.body["head"], head);
+    assert_eq!(status.body["remote"]["linked"], true);
+    assert_eq!(status.body["remote"]["remote_tip"], remote_head);
+
+    // Copy + deletion models a cross-volume move without requiring a second drive.
+    fs::copy(&original, &moved).unwrap();
+    fs::remove_file(&original).unwrap();
+    let linked = api(&service, "history/relink/auto", json!({"document": moved, "documentId": original_id}));
+    assert_eq!(linked.status, 200, "{:?}", linked.body);
+    assert_eq!(linked.body["linked"], true);
+    assert_eq!(linked.body["documentId"], original_id);
+    assert_eq!(&api(&service, "status", json!({"document": moved})).body["head"], head);
+    assert!(repo.exists());
+}
+
+#[cfg(windows)]
+#[test]
+fn auto_relinks_windows_rename_but_not_copies() {
+    use serde_json::json;
+    use std::fs;
+
+    let service = start();
+    let old = service.home.join("旧名.docx");
+    fs::write(&old, docx("初稿")).unwrap();
+    let committed = api(&service, "commit", json!({ "document": old, "message": "初稿" }));
+    assert_eq!(committed.status, 200, "{:?}", committed.body);
+    let folder = service.home.join("新文件夹");
+    fs::create_dir(&folder).unwrap();
+    let moved = folder.join("新名.docx");
+    let copy = folder.join("副本.docx");
+    fs::copy(&old, &copy).unwrap();
+    assert_eq!(api(&service, "history/relink/auto", json!({ "document": copy })).body["linked"], false);
+    fs::rename(&old, &moved).unwrap();
+    assert_eq!(api(&service, "history/relink/auto", json!({ "document": copy })).body["linked"], false);
+    let changed = docx("移动后继续编辑");
+    fs::write(&moved, &changed).unwrap();
+    let linked = api(&service, "history/relink/auto", json!({ "document": moved }));
+    assert_eq!(linked.status, 200, "{:?}", linked.body);
+    assert_eq!(linked.body["linked"], true);
+    let status = api(&service, "status", json!({ "document": moved }));
+    assert_eq!(status.body["head"], committed.body["commit"]);
+    assert_eq!(status.body["workingState"], "changed");
+    assert_eq!(fs::read(&moved).unwrap(), changed);
+    let renamed_again = folder.join("再次改名.docx");
+    fs::rename(&moved, &renamed_again).unwrap();
+    let linked = api(&service, "history/relink/auto", json!({ "document": renamed_again }));
+    assert_eq!(linked.status, 200, "{:?}", linked.body);
+    assert_eq!(linked.body["linked"], true);
+    assert_eq!(api(&service, "history/relink/auto", json!({ "document": renamed_again })).body["linked"], false);
+}
+
+#[test]
+fn relinks_renamed_document_without_changing_either_copy() {
+    use serde_json::json;
+    use std::fs;
+
+    let service = start();
+    let old = service.home.join("旧稿.docx");
+    let new = service.home.join("新稿.docx");
+    let original = docx("已提交的内容");
+    fs::write(&old, &original).unwrap();
+    let commit = api(&service, "commit", json!({ "document": old, "message": "送审版" }));
+    assert_eq!(commit.status, 200, "{:?}", commit.body);
+    let head = &commit.body["commit"];
+    assert_eq!(api(&service, "branch/create", json!({ "document": old, "name": "review", "revision": head })).status, 200);
+    let old_status = api(&service, "status", json!({ "document": old }));
+    let old_repo = PathBuf::from(old_status.body["repository"].as_str().unwrap());
+    fs::rename(&old, &new).unwrap();
+    let changed = docx("改名后继续写的内容");
+    fs::write(&new, &changed).unwrap();
+    let mut request = json!({ "document": new, "previousDocument": old });
+    let preview = api(&service, "history/relink/preview", request.clone());
+    assert_eq!(preview.status, 200, "{:?}", preview.body);
+    assert_eq!(&preview.body["head"], head);
+    assert_eq!(preview.body["matches"], false);
+    assert!(preview.body["branches"].as_array().unwrap().contains(&json!("review")));
+    request["expectedHead"] = json!("stale");
+    request["expectedBranch"] = preview.body["branch"].clone();
+    assert_eq!(api(&service, "history/relink/apply", request.clone()).status, 400);
+    request["expectedHead"] = head.clone();
+    let applied = api(&service, "history/relink/apply", request.clone());
+    assert_eq!(applied.status, 200, "{:?}", applied.body);
+    assert_eq!(api(&service, "history/relink/apply", request).status, 400);
+    assert!(old_repo.is_dir());
+    assert_eq!(fs::read(&new).unwrap(), changed);
+    let status = api(&service, "status", json!({ "document": new }));
+    assert_eq!(&status.body["head"], head);
+    assert_eq!(status.body["workingState"], "changed");
+    let exported = api(&service, "version/preview", json!({ "document": new, "revision": head }));
+    assert_eq!(exported.status, 200, "{:?}", exported.body);
+    assert_eq!(fs::read(exported.body["file"].as_str().unwrap()).unwrap(), original);
+}
+
 #[test]
 fn commit_branch_switch_round_trip() {
     let service = start();

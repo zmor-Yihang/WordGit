@@ -197,6 +197,36 @@ impl Repo {
         Ok(state.finish())
     }
 
+    /// Disconnect a staged copy without losing any fetched commits or touching its source.
+    pub fn detach_inherited_remotes(&self) -> Result<()> {
+        let refs = self.text(&["for-each-ref", "--format=%(refname) %(objectname)", "refs/remotes/", BACKUP_ROOT])?;
+        let namespace = format!("refs/wordgit/inherited/{}/", crate::random_hex(8));
+        let mut operations = Vec::new();
+        for (index, line) in lines(&refs).into_iter().enumerate() {
+            let (reference, tip) = line.split_once(' ').ok_or_else(|| Error::data("无法读取继承的远程引用。"))?;
+            operations.push(format!("create {namespace}{index} {}", object_id(tip)?));
+            operations.push("option no-deref".into());
+            operations.push(format!("delete {reference}"));
+        }
+        if !operations.is_empty() {
+            self.ref_transaction(None, &operations)?;
+        }
+        let pattern = r"^(remote\.|branch\..*\.(remote|merge|pushremote)$|wordgit\.previousremote$)";
+        let keys = self.invoke(None, None, &["config", "--local", "--name-only", "--get-regexp", pattern])?;
+        if keys.code != 1 {
+            let keys = keys.text()?;
+            for key in lines(&keys).into_iter().collect::<std::collections::BTreeSet<_>>() {
+                self.run(None, None, &["config", "--local", "--unset-all", &key])?;
+            }
+        }
+        match std::fs::remove_file(self.path().join("FETCH_HEAD")) {
+            Ok(()) => {},
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {},
+            Err(error) => return Err(error.into()),
+        }
+        Ok(())
+    }
+
     fn archive_remote_tips(&self) -> Result<()> {
         let mut tips = BTreeMap::new();
         for reference in self.remote_branches()? {

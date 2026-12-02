@@ -26,6 +26,7 @@ namespace WordGit
                 application.DisplayAlerts = 0;
                 Console.WriteLine("Testing Word " + application.Version);
                 client = TestKernel.Start();
+                VerifyIndependentCopy(application, client, folder);
                 VerifyDocumentFlows(application, new WordDocuments(application), client, folder);
                 VerifyReturnedDrafts(application, new WordDocuments(application), client, folder);
                 Console.WriteLine("PASS: 提交、预览、恢复与分支合并都通过 Rust 内核完成。");
@@ -60,6 +61,35 @@ namespace WordGit
             {
                 return "unprintable exception";
             }
+        }
+
+        private static void VerifyIndependentCopy(dynamic application, ServiceClient client, string folder)
+        {
+            var original = Path.Combine(folder, "历史原稿.docx");
+            var copy = Path.Combine(folder, "独立副本.docx");
+            dynamic document = application.Documents.Add();
+            document.Content.Text = "原稿历史。";
+            document.SaveAs2(FileName: original, FileFormat: 16, AddToRecentFiles: false);
+            var id = WordDocuments.SetManuscriptIdForCommit((object)document, null);
+            Require(id != null, "Word 应能写入稿件 ID");
+            WordDocuments.SaveDocument((object)document);
+            var committed = client.Call("commit", ServiceClient.Args("document", original, "message", "原稿", "documentId", id));
+            var head = Json.String(committed, "commit");
+            document.SaveAs2(FileName: copy, FileFormat: 16, AddToRecentFiles: false);
+            document.Close(0);
+            document = application.Documents.Open(copy);
+            Require(WordDocuments.ReadManuscriptId((object)document) == id, "另存并重新打开后应保留稿件 ID");
+            var inherited = client.Call("history/relink/auto", ServiceClient.Args("document", copy, "documentId", id));
+            var copyId = Json.String(inherited, "documentId");
+            Require(Json.Bool(inherited, "linked") && copyId != null && copyId != id, "副本应继承历史并分配独立 ID");
+            Require(client.Status(copy).Head == head, "副本应继承源提交");
+            document.Content.InsertAfter("副本修改。");
+            Require(WordDocuments.SetManuscriptIdForCommit((object)document, copyId) == copyId, "副本应能写入新 ID");
+            WordDocuments.SaveDocument((object)document);
+            var separate = client.Call("commit", ServiceClient.Args("document", copy, "message", "副本", "documentId", copyId));
+            Require(Json.String(separate, "commit") != head && client.Status(original).Head == head, "提交副本不能改变源历史");
+            document.Close(0);
+            Console.WriteLine("PASS: Word 自定义属性、另存为及独立提交历史。");
         }
 
         private static void VerifyDocumentFlows(dynamic application, WordDocuments word, ServiceClient client, string folder)

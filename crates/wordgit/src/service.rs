@@ -98,7 +98,7 @@ fn error_response(error: &Error) -> Response {
 }
 
 /// Runs a blocking operation off the async runtime.
-async fn blocking<T, F>(state: AppState, body: Value, run: F) -> Response
+async fn blocking<T, F>(state: AppState, body: Value, exclusive: bool, run: F) -> Response
 where
     T: DeserializeOwned + Send + 'static,
     F: FnOnce(&Context, T) -> wordgit_core::Result<Value> + Send + 'static,
@@ -111,18 +111,24 @@ where
         }
     };
     let outcome = tokio::task::spawn_blocking(move || {
-        let running = state.read()?;
-        let ctx = &running.ctx;
-        data_directory::ensure_access(&ctx.paths)?;
-        ctx.maintenance.touch();
-        let result = run(ctx, request);
-        ctx.maintenance.touch();
-        if let Err(error) = &result {
-            if matches!(error, Error::Io(_) | Error::Data(_)) {
-                ctx.paths.log_error(&format!("{}: {error}", error.kind()));
+        let execute = |ctx: &Context| {
+            data_directory::ensure_access(&ctx.paths)?;
+            ctx.maintenance.touch();
+            let result = run(ctx, request);
+            ctx.maintenance.touch();
+            if let Err(error) = &result {
+                if matches!(error, Error::Io(_) | Error::Data(_)) {
+                    ctx.paths.log_error(&format!("{}: {error}", error.kind()));
+                }
             }
+            result
+        };
+        if exclusive {
+            let running = state.running.try_write().map_err(|_| Error::invalid("WordGit 正在处理文档，请稍后重试。"))?;
+            execute(&running.ctx)
+        } else {
+            execute(&state.read()?.ctx)
         }
-        result
     })
     .await;
     match outcome {
@@ -137,7 +143,7 @@ macro_rules! route {
         $router = $router.route(
             $path,
             post(|State(state): State<AppState>, Json(body): Json<Value>| async move {
-                blocking(state, body, |ctx, request| $method(ctx, &request)).await
+                blocking(state, body, false, |ctx, request| $method(ctx, &request)).await
             }),
         );
     };
@@ -182,6 +188,14 @@ pub fn router(state: AppState) -> Router {
         );
     route!(api, "/api/v1/status", Context::status);
     route!(api, "/api/v1/history", Context::history);
+    route!(api, "/api/v1/history/relink/preview", Context::relink_preview);
+    api = api
+        .route("/api/v1/history/relink/apply", post(|State(state): State<AppState>, Json(body): Json<Value>| async move {
+            blocking(state, body, true, |ctx, request| ctx.relink_apply(&request)).await
+        }))
+        .route("/api/v1/history/relink/auto", post(|State(state): State<AppState>, Json(body): Json<Value>| async move {
+            blocking(state, body, true, |ctx, request| ctx.relink_auto(&request)).await
+        }));
     route!(api, "/api/v1/commit", Context::commit);
     route!(api, "/api/v1/branch/create", Context::create_branch);
     route!(api, "/api/v1/branch/deletable", Context::deletable_branches);

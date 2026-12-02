@@ -8,9 +8,9 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 [assembly: ComVisible(false)]
-[assembly: System.Reflection.AssemblyVersion("0.15.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.15.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("0.15.0")]
+[assembly: System.Reflection.AssemblyVersion("0.16.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.16.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("0.16.0")]
 [assembly: System.Reflection.AssemblyProduct("WordGit")]
 [assembly: System.Reflection.AssemblyTitle("WordGit Word 版本管理插件")]
 
@@ -350,6 +350,19 @@ namespace WordGit
                     var path = WordDocuments.LocalPath(document);
                     if (!String.Equals(shownPath, path, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidOperationException("此窗口的文档已变化，请先刷新Git树。");
+                    if (action == HistoryAction.RelinkHistory)
+                    {
+                        using (var dialog = new RelinkHistoryDialog(path))
+                        {
+                            if (dialog.ShowDialog(DialogPlacement.Prepare(dialog, word.Owner)) != DialogResult.OK) return;
+                            var request = dialog.ConfirmedRequest;
+                            EnsureIdle(path);
+                            RunInBackground(path, "关联已有历史", async token =>
+                                Json.String(await Task.Run(() => Kernel.Call("history/relink/apply", request)), "message"),
+                                false, () => panes.RefreshDocument(path));
+                        }
+                        return;
+                    }
                     if (action == HistoryAction.ImportReview)
                     {
                         word.ActivateIfNeeded(document);
@@ -392,16 +405,34 @@ namespace WordGit
             throw new InvalidOperationException("此文档窗口已关闭。");
         }
 
+        private static DocumentStatus StatusWithInheritedHistory(ServiceClient client, string path, string documentId, bool bestEffort = true)
+        {
+            var status = client.Status(path);
+            if (status.Session || status.Review != null || status.Head != null) return status;
+            try
+            {
+                if (Json.Bool(client.Call("history/relink/auto", ServiceClient.Args("document", path, "documentId", documentId)), "linked"))
+                    return client.Status(path);
+            }
+            catch (ServiceException error)
+            {
+                if (!bestEffort && documentId != null) throw;
+                AppPaths.LogError("automatic history relink: " + error.Message);
+            }
+            return status;
+        }
+
         private static async Task<HistoryPaneData> LoadPaneAsync(object document, PaneKind kind)
         {
             // Capture Word COM values on its UI thread; discovery, the service round trip and
             // the history read all run in the worker so nothing blocks Word before the pane paints.
             var path = WordDocuments.LocalPath(document);
             var readOnly = (bool)((dynamic)document).ReadOnly;
+            var documentId = kind == PaneKind.History ? WordDocuments.ReadManuscriptId(document) : null;
             var result = await Task.Run(() =>
             {
                 var client = ServiceClient.Connect();
-                var status = client.Status(path);
+                var status = kind == PaneKind.History ? StatusWithInheritedHistory(client, path, documentId) : client.Status(path);
                 var review = status.Review;
                 var workingCopy = new WorkingCopy(path, () => client.WorkingState(path));
                 return new HistoryPaneData
@@ -543,7 +574,7 @@ namespace WordGit
             var document = word.Current();
             var path = WordDocuments.LocalPath(document, true);
             var client = Kernel;
-            var status = client.Status(path);
+            var status = StatusWithInheritedHistory(client, path, WordDocuments.ReadManuscriptId(document), false);
             var review = status.Review;
             var historyPath = HistoryPath(path, review);
             EnsureIdle(historyPath);
@@ -562,12 +593,13 @@ namespace WordGit
             var message = Dialogs.Ask(word.Owner, (finishingMerge ? "完成合并到「" : "提交到「") + target + "」 · " + branch,
                 finishingMerge ? "合并审阅稿" : "");
             if (message == null) return;
+            var documentId = review == null ? WordDocuments.SetManuscriptIdForCommit(document, status.DocumentId) : null;
             WordDocuments.SaveDocument(document);
             var author = Author;
             RunInBackground(historyPath, "提交版本 · " + target, async token =>
             {
                 var result = await Task.Run(() => client.Call("commit", ServiceClient.Args(
-                    "document", path, "message", message, "author", author, "expectedHead", head)));
+                    "document", path, "message", message, "author", author, "expectedHead", head, "documentId", documentId)));
                 var id = Json.String(result, "commit");
                 return id == null ? "文件内容与最新提交一致。" : "已提交 " + id.Substring(0, 8) +
                     "。提交时保存的版本已入库，之后的编辑可继续提交。";

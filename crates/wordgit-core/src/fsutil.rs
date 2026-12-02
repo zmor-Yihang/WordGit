@@ -47,6 +47,26 @@ pub fn open_shared(path: &Path) -> std::io::Result<File> {
     options.open(path)
 }
 
+/// Stable identity for a local Windows file, independent of its name and contents.
+#[cfg(windows)]
+pub fn windows_file_identity(path: &Path) -> Option<String> {
+    use std::os::windows::fs::MetadataExt;
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{FILE_ID_INFO, FileIdInfo, GetFileInformationByHandleEx};
+
+    let file = open_shared(path).ok()?;
+    let mut info = FILE_ID_INFO::default();
+    // SAFETY: the handle is live, and the output buffer has the correct size and alignment.
+    let ok = unsafe {
+        GetFileInformationByHandleEx(file.as_raw_handle(), FileIdInfo, (&raw mut info).cast(), size_of::<FILE_ID_INFO>() as u32)
+    };
+    let created = file.metadata().ok()?.creation_time();
+    if ok == 0 || created == 0 || info.FileId.Identifier == [0; 16] {
+        return None;
+    }
+    Some(format!("{:016x}-{}-{created:016x}", info.VolumeSerialNumber, crate::hex(&info.FileId.Identifier)))
+}
+
 /// Size and modification time, used to prove a file did not change between two passes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stamp {

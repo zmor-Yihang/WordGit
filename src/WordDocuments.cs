@@ -418,6 +418,57 @@ namespace WordGit
             return Path.GetFullPath(filename);
         }
 
+        private const string ManuscriptProperty = "WordGitDocumentId";
+
+        private static object FindManuscriptProperty(dynamic properties)
+        {
+            for (var i = 1; i <= (int)properties.Count; i++)
+            {
+                object property = properties.Item(i);
+                if (String.Equals((string)((dynamic)property).Name, ManuscriptProperty, StringComparison.OrdinalIgnoreCase))
+                    return property;
+                Release(property);
+            }
+            return null;
+        }
+
+        internal static string ReadManuscriptId(object document)
+        {
+            object properties = null, property = null;
+            try
+            {
+                properties = ((dynamic)document).CustomDocumentProperties;
+                property = FindManuscriptProperty((dynamic)properties);
+                Guid id;
+                return property != null && Guid.TryParseExact(((dynamic)property).Value as string, "N", out id)
+                    ? id.ToString("N") : null;
+            }
+            catch (COMException) { return null; }
+            finally { Release(property); Release(properties); }
+        }
+
+        internal static string SetManuscriptIdForCommit(object document, string registeredId)
+        {
+            if ((bool)((dynamic)document).ReadOnly) return null;
+            var id = registeredId ?? Guid.NewGuid().ToString("N");
+            if (ReadManuscriptId(document) == id) return id;
+            object properties = null, property = null;
+            try
+            {
+                properties = ((dynamic)document).CustomDocumentProperties;
+                property = FindManuscriptProperty((dynamic)properties);
+                if (property == null) property = ((dynamic)properties).Add(ManuscriptProperty, false, 4, id);
+                else ((dynamic)property).Value = id;
+                return id;
+            }
+            catch (COMException error)
+            {
+                AppPaths.LogError("set manuscript identity: " + error.Message);
+                return null;
+            }
+            finally { Release(property); Release(properties); }
+        }
+
         public static string SaveDocument(object value)
         {
             dynamic doc = value;

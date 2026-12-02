@@ -2,7 +2,7 @@
 
 ## 当前版本
 
-WordGit 0.15.0 调整 Word 功能区与独立侧栏，修复修订窗口停靠冲突，并改进安装结果反馈和旧历史目录接入。GitHub Release 和插件更新窗口共用 `CHANGELOG.md` 中本版本的内容。
+WordGit 0.16.0 增加稿件移动后的历史找回，以及复制和另存后的独立历史继承。GitHub Release 和插件更新窗口共用 `CHANGELOG.md` 中本版本的内容。
 
 0.12.0 把版本历史统一到 Rust 内核：
 

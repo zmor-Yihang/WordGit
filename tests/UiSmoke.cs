@@ -51,6 +51,7 @@ namespace WordGit
                     Render(history, Path.Combine(args[0], "history-branch-min.png"));
                 }
                 VerifyRibbon();
+                VerifyRelinkHistory();
                 VerifyRemoteUi(args[0], items);
                 VerifyImportReview(args[0], items);
                 VerifyAboutDialog(args[0]);
@@ -780,6 +781,33 @@ namespace WordGit
             }
         }
 
+        private static void VerifyRelinkHistory()
+        {
+            var path = @"C:\test\新稿.docx";
+            var old = @"C:\test\旧稿.docx";
+            using (var dialog = new RelinkHistoryDialog(path, request =>
+            {
+                if (Json.String(request, "previousDocument") != old || Json.String(request, "document") != path)
+                    throw new InvalidOperationException("Wrong relink preview paths");
+                return System.Threading.Tasks.Task.FromResult(ServiceClient.Args("head", "old-tip", "branch", "main"));
+            }))
+            {
+                dialog.Opacity = 0;
+                dialog.Show();
+                var input = Descendants(dialog).OfType<TextBox>().Single(box => !box.ReadOnly);
+                var confirm = Descendants(dialog).OfType<Button>().Single(button => button.Text == "确认关联");
+                var preview = Descendants(dialog).OfType<Button>().Single(button => button.Text == "预览历史");
+                if (confirm.Enabled) throw new InvalidOperationException("Relink allowed confirmation before preview");
+                input.Text = old;
+                preview.PerformClick();
+                if (!confirm.Enabled || dialog.ConfirmedRequest == null || Json.String(dialog.ConfirmedRequest, "expectedHead") != "old-tip")
+                    throw new InvalidOperationException("Relink preview did not enable confirmation");
+                input.Text += ".docx";
+                if (confirm.Enabled || dialog.ConfirmedRequest != null)
+                    throw new InvalidOperationException("Relink accepted a stale preview");
+            }
+        }
+
         private static void VerifyRibbon()
         {
             VerifyRibbonMarkup(Connect.RibbonMarkup(true), true);
@@ -1123,7 +1151,7 @@ namespace WordGit
             form.PerformLayout();
             foreach (var control in Descendants(form)) { var handle = control.Handle; }
             form.PerformLayout();
-            foreach (var control in Descendants(form).Where(control => control is Button || control is Label))
+            foreach (var control in Descendants(form).Where(control => control.Visible && (control is Button || control is Label)))
                 if (!control.Parent.ClientRectangle.Contains(control.Bounds) ||
                     control.Height < TextRenderer.MeasureText(control.Text, control.Font).Height)
                     throw new InvalidOperationException("Clipped control: " + control.Text);

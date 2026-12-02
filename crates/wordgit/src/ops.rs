@@ -19,6 +19,23 @@ use wordgit_core::review::{self, PendingReview};
 use wordgit_core::{docx, journal, Error, Result};
 
 const PLAN_LIFETIME: Duration = Duration::from_secs(600);
+#[cfg(windows)]
+const FILE_IDENTITY_DIRECTORY: &str = ".wordgit-file-identities";
+
+#[cfg(windows)]
+#[derive(Deserialize, serde::Serialize)]
+struct FileIdentityRecord {
+    document: PathBuf,
+    #[serde(default)]
+    identity: String,
+    #[serde(default)]
+    document_id: Option<String>,
+}
+
+#[cfg(windows)]
+fn valid_document_id(id: &str) -> bool {
+    id.len() == 32 && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
 
 pub struct Context {
     pub paths: AppPaths,
@@ -124,6 +141,17 @@ pub struct DocumentRequest {
     pub branch: Option<String>,
     #[serde(default)]
     pub working_only: bool,
+    #[cfg(windows)]
+    document_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RelinkRequest {
+    document: String,
+    previous_document: PathBuf,
+    expected_head: Option<String>,
+    expected_branch: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -138,6 +166,8 @@ pub struct CommitRequest {
     pub expected_head: Option<String>,
     #[serde(default)]
     pub expected_branch: Option<String>,
+    #[cfg(windows)]
+    document_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -278,6 +308,11 @@ fn file_stem(path: &Path) -> String {
     path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "文档".into())
 }
 
+#[cfg(windows)]
+fn path_is_missing(path: &Path) -> bool {
+    path.symlink_metadata().is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+}
+
 /// A saved local `.docx` the service can read.
 fn document_path(document: &str) -> Result<PathBuf> {
     if document.trim().is_empty() {
@@ -379,17 +414,25 @@ impl Context {
         let opened = self.open(&request.document)?;
         if request.working_only {
             let head = opened.repo.head()?;
-            return Ok(json!({ "workingState": opened.working_state(head.as_deref())? }));
+            let working_state = opened.working_state(head.as_deref())?;
+            if review.is_none() && working_state == "clean" {
+                self.remember_file_identity(&opened);
+            }
+            return Ok(json!({ "workingState": working_state }));
         }
         let view = opened.repo.read_view()?;
         let head = view.remote.local_tip.clone();
         let working_state = opened.working_state(head.as_deref())?;
+        if review.is_none() && working_state == "clean" {
+            self.remember_file_identity(&opened);
+        }
         let graph = graph::layout(&view.history, head.as_deref());
         Ok(json!({
             "document": path,
             "session": false,
             "historyPath": opened.history_path,
             "repository": opened.repo.path(),
+            "documentId": self.registered_document_id(&opened),
             "review": review,
             "branch": view.remote.local_branch,
             "head": head,
@@ -406,6 +449,219 @@ impl Context {
         let revisions = opened.repo.history(request.branch.as_deref())?;
         let head = opened.repo.head()?;
         Ok(revisions_json(&opened.repo, &revisions, head.as_deref()))
+    }
+
+    fn registered_document_id(&self, opened: &Opened) -> Option<String> {
+        #[cfg(windows)]
+        {
+            if opened.review.is_some() { return None }
+            self.file_record(opened).and_then(|record| record.document_id.filter(|id| valid_document_id(id)))
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = opened;
+            None
+        }
+    }
+
+    #[cfg(windows)]
+    fn record_path(&self, repo: &Repo) -> PathBuf {
+        self.paths.repositories().join(FILE_IDENTITY_DIRECTORY)
+            .join(repo.path().file_name().unwrap()).with_extension("json")
+    }
+
+    #[cfg(windows)]
+    fn file_record(&self, opened: &Opened) -> Option<FileIdentityRecord> {
+        serde_json::from_slice(&std::fs::read(self.record_path(&opened.repo)).ok()?).ok()
+    }
+
+    fn remember_file_identity(&self, opened: &Opened) {
+        #[cfg(windows)]
+        if let Err(error) = self.store_file_identity(opened, None) {
+            self.paths.log_error(&format!("record document identity: {error}"));
+        }
+        #[cfg(not(windows))]
+        let _ = opened;
+    }
+
+    #[cfg(windows)]
+    fn store_file_identity(&self, opened: &Opened, requested_id: Option<String>) -> Result<()> {
+        let identity = fsutil::windows_file_identity(&opened.path).unwrap_or_default();
+        let record = self.record_path(&opened.repo);
+        let previous = self.file_record(opened);
+        if identity.is_empty() && requested_id.is_none() && previous.is_none() { return Ok(()) }
+        let document_id = requested_id.clone().or_else(|| previous.as_ref().and_then(|old| old.document_id.clone()));
+        if previous.is_some_and(|old| old.identity == identity && old.document_id == document_id && old.document == opened.path) {
+            return Ok(());
+        }
+        let _lock = fsutil::try_lock(&record.with_extension("lock"))?
+            .ok_or_else(|| Error::invalid("稿件身份正在更新，请稍后重试。"))?;
+        // A status refresh must not overwrite an ID registered concurrently by a commit.
+        let document_id = requested_id.or_else(|| self.file_record(opened).and_then(|old| old.document_id));
+        let data = serde_json::to_vec(&FileIdentityRecord { document: opened.path.clone(), identity, document_id })
+            .map_err(|_| Error::data("无法记录稿件身份。"))?;
+        fsutil::write_durable(&record, &data)
+    }
+
+    /// Match a recorded file identity for a move, or the embedded ID for a move or independent copy.
+    pub fn relink_auto(&self, request: &DocumentRequest) -> Result<Value> {
+        #[cfg(windows)]
+        {
+            let _access = crate::data_directory::access_lock(&self.paths, true)?;
+            let current = self.open(&request.document)?;
+            if current.review.is_some() || self.paths.is_session_file(&current.path) || !path_is_missing(current.repo.path()) {
+                return Ok(json!({ "linked": false }));
+            }
+            let identity = fsutil::windows_file_identity(&current.path);
+            let document_id = request.document_id.as_deref().filter(|id| valid_document_id(id));
+            if identity.is_none() && document_id.is_none() { return Ok(json!({ "linked": false })) }
+            let entries = match std::fs::read_dir(self.paths.repositories().join(FILE_IDENTITY_DIRECTORY)) {
+                Ok(entries) => entries,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(json!({ "linked": false })),
+                Err(error) => return Err(error.into()),
+            };
+            let mut physical = Vec::new();
+            let mut embedded = Vec::new();
+            for entry in entries {
+                let entry = entry?;
+                if entry.path().extension().and_then(|ext| ext.to_str()) != Some("json") || !entry.file_type()?.is_file() { continue }
+                let Ok(record) = std::fs::read(entry.path()).and_then(|bytes| {
+                    serde_json::from_slice::<FileIdentityRecord>(&bytes).map_err(std::io::Error::other)
+                }) else { continue };
+                let expected = history::repository_for(&record.document, &self.paths.repositories());
+                if !record.document.is_absolute() || entry.file_name() != expected.with_extension("json").file_name().unwrap() ||
+                    !expected.join("HEAD").is_file() { continue }
+                let missing = path_is_missing(&record.document);
+                let same_file = identity.as_deref() == Some(record.identity.as_str());
+                if same_file && missing {
+                    physical.push(record);
+                } else if document_id.is_some() && record.document_id.as_deref() == document_id && !same_file {
+                    // Never assign a new ID through a hard link to the original file.
+                    if fsutil::windows_file_identity(&record.document).as_ref().is_some_and(|old| Some(old) == identity.as_ref()) { continue }
+                    embedded.push(record);
+                }
+            }
+            let (record, moved_by_identity) = match physical.len() {
+                1 => (physical.pop().unwrap(), true),
+                0 if embedded.len() == 1 => (embedded.pop().unwrap(), false),
+                _ => return Ok(json!({ "linked": false })),
+            };
+            let moved = path_is_missing(&record.document);
+            if moved_by_identity && !moved { return Ok(json!({ "linked": false })) }
+            let new_id = if moved { record.document_id } else { Some(wordgit_core::random_hex(16)) };
+            let relink = RelinkRequest { document: request.document.clone(), previous_document: record.document, expected_head: None, expected_branch: None };
+            let (current, source) = self.relink_repositories(&relink)?;
+            // When only the document ID proves a relationship, a copy followed by deletion is indistinguishable
+            // from a cross-volume move. Detach the remote in both cases to avoid pushing to the original.
+            self.copy_relinked_history(&current, &source, &relink, true, !moved_by_identity, || {
+                if (moved && !path_is_missing(&relink.previous_document)) ||
+                    (identity.is_some() && fsutil::windows_file_identity(&current.path) != identity) {
+                    return Err(Error::invalid("稿件路径或文件身份已变化，未自动关联历史。"));
+                }
+                Ok(())
+            })?;
+            if let Err(error) = self.store_file_identity(&current, new_id.clone()) {
+                self.paths.log_error(&format!("record linked document identity: {error}"));
+            } else if moved {
+                fsutil::try_remove(&self.record_path(&source));
+            }
+            Ok(json!({ "linked": true, "documentId": new_id, "copied": !moved }))
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = request;
+            Ok(json!({ "linked": false }))
+        }
+    }
+
+    fn relink_repositories(&self, request: &RelinkRequest) -> Result<(Opened, Repo)> {
+        let current = self.open_original(&request.document, "关联已有历史")?;
+        if self.paths.is_session_file(&current.path) {
+            return Err(Error::invalid("请在本地原稿中关联历史，不要使用临时审阅稿。"));
+        }
+        let old = &request.previous_document;
+        if !old.is_absolute() || !old.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("docx")) {
+            return Err(Error::invalid("请输入原稿原来的完整 .docx 路径。"));
+        }
+        let source = self.repo_for_history(old)?;
+        if fsutil::same_path(source.path(), current.repo.path()) {
+            return Err(Error::invalid("原稿路径与当前路径相同。"));
+        }
+        match std::fs::symlink_metadata(current.repo.path()) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+            Ok(_) => return Err(Error::invalid("当前稿件已有仓库，不能覆盖。")),
+        }
+        let ordinary = |path: &Path| std::fs::symlink_metadata(path).is_ok_and(|meta| !crate::data_directory::is_link(&meta) && meta.is_dir());
+        if !ordinary(&self.paths.repositories()) || !ordinary(source.path()) || !source.exists() {
+            return Err(Error::invalid("未找到与原稿路径对应的普通历史仓库。"));
+        }
+        if std::fs::symlink_metadata(source.path().join("objects/info/alternates")).is_ok() {
+            return Err(Error::invalid("该仓库引用外部对象，不能安全复制。"));
+        }
+        Ok((current, source))
+    }
+
+    pub fn relink_preview(&self, request: &RelinkRequest) -> Result<Value> {
+        let _access = crate::data_directory::access_lock(&self.paths, false)?;
+        let (current, source) = self.relink_repositories(request)?;
+        let _lock = source.lock()?;
+        let view = source.read_view()?;
+        let head = view.remote.local_tip.ok_or_else(|| Error::invalid("原仓库没有当前分支的提交。"))?;
+        let matches = fsutil::file_checksum(&current.path)? == source.snapshot_checksum(&head)?;
+        let recent: Vec<_> = view.history.into_iter().take(5).collect();
+        Ok(json!({ "head": head, "branch": view.remote.local_branch, "branches": view.branches,
+            "history": recent, "matches": matches, "hasRemote": view.remote.linked }))
+    }
+
+    pub fn relink_apply(&self, request: &RelinkRequest) -> Result<Value> {
+        let _access = crate::data_directory::access_lock(&self.paths, true)?;
+        let (current, source) = self.relink_repositories(request)?;
+        self.copy_relinked_history(&current, &source, request, false, false, || Ok(()))
+    }
+
+    fn copy_relinked_history(&self, current: &Opened, source: &Repo, request: &RelinkRequest, automatic: bool, detach_remote: bool, verify: impl FnOnce() -> Result<()>) -> Result<Value> {
+        let _lock = source.lock()?;
+        let _packing = source.try_repack_lock()?.ok_or_else(|| Error::invalid("原历史正在整理，请稍后重试。"))?;
+        let head = source.head()?.ok_or_else(|| Error::invalid("原仓库没有当前分支的提交。"))?;
+        if !automatic && (request.expected_head.as_deref() != Some(head.as_str()) ||
+            request.expected_branch.as_deref() != Some(source.active_branch()?.as_str())) {
+            return Err(Error::invalid("原历史已变化，请重新预览后确认。"));
+        }
+        if journal::read(&source)?.is_some() {
+            return Err(Error::invalid("原仓库有未完成的恢复操作，请先处理。"));
+        }
+        docx::validate_file(&current.path)?;
+        source.snapshot_checksum(&head)?;
+        let stage = self.paths.repositories().join(format!(".wordgit-relink-{}", wordgit_core::random_hex(12)));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            std::fs::DirBuilder::new().mode(0o700).create(&stage)?;
+        }
+        #[cfg(not(unix))]
+        std::fs::create_dir(&stage)?;
+        let result = (|| -> Result<()> {
+            crate::data_directory::copy_verified_except(source.path(), &stage, &["wordgit.lock", "wordgit-repack.lock"])?;
+            match current.repo.path().symlink_metadata() {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error.into()),
+                Ok(_) => return Err(Error::invalid("当前稿件已有仓库，不能覆盖。")),
+            }
+            if detach_remote {
+                Repo::open(stage.clone(), self.git.as_deref(), None)?.detach_inherited_remotes()?;
+            }
+            verify()?;
+            // A published WordGit repository is nonempty, so rename cannot overwrite it.
+            std::fs::rename(&stage, current.repo.path())?;
+            fsutil::sync_parent(current.repo.path());
+            Ok(())
+        })();
+        if result.is_err() {
+            let _ = std::fs::remove_dir_all(&stage);
+        }
+        result?;
+        Ok(json!({ "message": "已关联已有历史。原文件及原仓库均未改动。" }))
     }
 
     pub fn commit(&self, request: &CommitRequest) -> Result<Value> {
@@ -433,6 +689,13 @@ impl Context {
             let _lock = repo.lock()?;
             repo.commit_file(&opened.path, &request.message, &request.author, head.as_deref(), Some(&branch), None, None)?
         };
+        if opened.review.is_none() {
+            #[cfg(windows)]
+            if let Err(error) = self.store_file_identity(&opened,
+                request.document_id.as_ref().filter(|id| valid_document_id(id)).cloned()) {
+                self.paths.log_error(&format!("register committed document identity: {error}"));
+            }
+        }
         if let Some(mut review) = opened.review {
             if id.is_some() || review.is_pending_merge() {
                 review.record_only_merge = false;

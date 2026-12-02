@@ -155,7 +155,7 @@ fn validate_target(directory: &Path, forbidden: &[PathBuf]) -> Result<()> {
     Ok(())
 }
 
-fn is_link(metadata: &Metadata) -> bool {
+pub(crate) fn is_link(metadata: &Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
@@ -168,8 +168,15 @@ fn is_link(metadata: &Metadata) -> bool {
 }
 
 fn copy_verified(from: &Path, to: &Path) -> Result<()> {
+    copy_verified_except(from, to, &[])
+}
+
+pub(crate) fn copy_verified_except(from: &Path, to: &Path, skip: &[&str]) -> Result<()> {
     for entry in fs::read_dir(from)? {
         let entry = entry?;
+        if skip.iter().any(|name| entry.file_name() == *name) {
+            continue;
+        }
         let source = entry.path();
         let target = to.join(entry.file_name());
         let meta = fs::symlink_metadata(&source)?;

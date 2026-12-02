@@ -214,7 +214,7 @@ namespace WordGit
     // One status response: everything the pane and the command handlers need.
     internal sealed class DocumentStatus
     {
-        internal string Document, HistoryPath, Repository, Branch, Head, WorkingState;
+        internal string Document, HistoryPath, Repository, Branch, Head, WorkingState, DocumentId;
         internal bool Session;
         internal string[] Branches;
         internal List<Revision> History;
@@ -237,6 +237,7 @@ namespace WordGit
                 Remote = RemoteState.From(Json.Object(value, "remote")),
                 History = history,
                 WorkingState = Json.String(value, "workingState"),
+                DocumentId = Json.String(value, "documentId"),
             };
         }
     }

@@ -525,7 +525,7 @@ impl Repo {
         self.root.join("pack-full")
     }
 
-    fn try_repack_lock(&self) -> Result<Option<FileLock>> {
+    pub fn try_repack_lock(&self) -> Result<Option<FileLock>> {
         fsutil::try_lock(&self.root.join("wordgit-repack.lock"))
     }
 
