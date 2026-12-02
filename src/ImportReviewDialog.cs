@@ -81,8 +81,8 @@ namespace WordGit
             var reviewerRow = Field("返稿来源", Reviewer);
             layout.Controls.Add(branchRow, 0, 4);
             layout.Controls.Add(reviewerRow, 0, 5);
-            var note = DialogLayout.Label(supportsTrackedMerge ? "原始返稿保留在提交图中。当前稿需要提交时，会使用这里选好的返稿和送审版本继续。"
-                : "当前 WPS 文字支持将原始返稿保存为分支，可在提交图中预览或对比。自动生成修订合并稿暂不可用。");
+            var note = DialogLayout.Label(supportsTrackedMerge ? "原始返稿保留在Git树中。当前稿需要提交时，会使用这里选好的返稿和送审版本继续。"
+                : "当前 WPS 文字支持将原始返稿保存为分支，可在Git树中预览或对比。自动生成修订合并稿暂不可用。");
             layout.Controls.Add(note, 0, 6);
             var historical = new LinkLabel { Text = "合并两个历史版本…", AutoSize = true, Margin = new Padding(0, 2, 0, 0),
                 Enabled = revisions.Count >= 2 };

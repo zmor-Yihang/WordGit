@@ -24,8 +24,8 @@
 
 WordGit 为 Word 和 WPS 文字的 `.docx` 稿件提供 Git 版本管理。你可以在编辑器里提交修改、查看历史、合并返稿，也可以通过 GitHub 或 Gitee 与协作者同步。
 
-- **版本历史**：在提交图中查看分支和旧版，选择提交后预览、对比或恢复。
-- **返稿审阅**：基于送审版本生成修订合并稿，在侧栏处理批注和修订。原始返稿与合并结果都可在提交图中追溯。
+- **版本历史**：在Git树中查看分支和旧版，选择提交后预览、对比或恢复。
+- **返稿审阅**：基于送审版本生成修订合并稿，在侧栏处理批注和修订。原始返稿与合并结果都可在Git树中追溯。
 - **多人协作**：一份稿件关联一个远程仓库。双方都有修改时，可以在合并稿里确认后再提交。
 
 > [!CAUTION]
@@ -43,11 +43,11 @@ WordGit 为 Word 和 WPS 文字的 `.docx` 稿件提供 Git 版本管理。你�
       <a href="docs/assets/review-pane.png"><img src="docs/assets/review-pane.png" alt="WordGit 批注与修订" width="100%"></a>
     </td>
     <td width="19%" align="left" valign="middle">
-      <strong>提&#8288;交&#8288;图&#8288;与&#8288;远&#8288;程&#8288;协&#8288;作</strong><br>
+      <strong>Git树&#8288;与&#8288;远&#8288;程&#8288;协&#8288;作</strong><br>
       查看分支、提交记录和同步状态，可预览旧版或对比当前稿。
     </td>
     <td width="31%" align="center" valign="middle">
-      <a href="docs/assets/commit-graph.png"><img src="docs/assets/commit-graph.png" alt="WordGit 提交图与远程协作" width="100%"></a>
+      <a href="docs/assets/commit-graph.png"><img src="docs/assets/commit-graph.png" alt="WordGit Git树与远程协作" width="100%"></a>
     </td>
   </tr>
   <tr>
@@ -60,7 +60,7 @@ WordGit 为 Word 和 WPS 文字的 `.docx` 稿件提供 Git 版本管理。你�
     </td>
     <td width="19%" align="left" valign="middle">
       <strong>新&#8288;建&#8288;分&#8288;支</strong><br>
-      从提交图选择起始版本，再创建分支。
+      从Git树选择起始版本，再创建分支。
     </td>
     <td width="31%" align="center" valign="middle">
       <a href="docs/assets/create-branch-dialog.png"><img src="docs/assets/create-branch-dialog.png" alt="WordGit 新建分支" width="100%"></a>
@@ -107,7 +107,7 @@ WordGit 为 Word 和 WPS 文字的 `.docx` 稿件提供 Git 版本管理。你�
 
 1. 从上面的发布页下载安装包。
 2. 保存文档，关闭 Word 和 WPS 文字。
-3. 运行安装程序，在 **数据目录** 中选择历史存放位置，然后点击 **安装 / 更新**。
+3. 运行安装程序，在 **数据目录** 中选择历史存放位置，然后点击 **安装 / 更新**。当前没有历史时，可以选择已含 `repositories` 的数据目录来沿用旧历史；请选择 `repositories` 的上一级，不要选仓库目录本身。
 4. 阅读 [插件使用免责声明](docs/INSTALL-DISCLAIMER.md)。同意后勾选 **我同意**，点击 **继续安装**。
 5. 重新打开 Word，进入顶部 **WordGit** 选项卡。选项卡缺失时可按文档排查。 [加载项排查](#没有看到-wordgit-选项卡时)
 
@@ -170,18 +170,18 @@ WPS 文字用户可在 **工具 → WPS 加载项** 查看 WordGit 的启用状�
 
 1. 将稿件保存为本地 `.docx`，例如 `D:\Manuscripts\paper.docx`。WordGit 需要能直接读取的本地文件：OneDrive / SharePoint 中以网址打开的稿件，请打开同步到本机文件夹里的那份副本。需要切换分支、原地恢复或合并时，使用 OneDrive 等同步目录之外的本地文件夹。
 2. 点击 **WordGit → 提交版本**，填写提交标题，按需补充详细内容。点击“提交”或按 Ctrl + Enter，插件保存当前稿并创建提交。
-3. 点击 **提交图** 打开右侧窗格，选中历史版本后点击 **预览** 或 **对比当前稿**。
+3. 点击 **Git树** 打开右侧窗格，选中历史版本后点击 **预览** 或 **对比当前稿**。
 4. 继续修改，在需要保留进展时再次提交。
 
 ## 功能区
 
 | 分组 | 用法 |
 | --- | --- |
-| 本地提交 | 提交当前稿，在**提交图**中查看历史、预览旧版或对比当前稿。 |
+| 本地提交 | 提交当前稿，在**Git树**中查看历史、预览旧版或对比当前稿。 |
 | 分支 | 从一个提交新建分支。工作完成后，合并分支并清理已合入的其他分支。 |
 | 比较与审阅 | **对比版本**支持比较当前稿和旧版，按住 Ctrl 可选两个历史版本。收到审阅稿后用**返稿合并**。 |
 | 远程协作 | **关联仓库**连接当前稿，**克隆稿件**将仓库历史还原为本地 DOCX。日常用**获取**查看远程进展，用**拉取**合入远程修改，再**推送**本地提交。 |
-| 取回版本 | **另存旧版**生成新文件，**恢复旧版**写回当前稿并生成一条新提交。 |
+| 历史版本 | **另存历史**生成新文件，**版本回退**写回当前稿并生成一条新提交。 |
 | 关于与更新 | 查看当前版本、检查更新或迁移数据目录。关于窗口可单独开启 Beta 更新提醒。 |
 
 在右侧窗格点击批注或修订即可跳到正文。处理一条修订后会定位到下一条，合并稿审阅完毕后点 **完成合并**。 [使用说明](docs/USAGE.md)
@@ -233,7 +233,7 @@ WordGit/
 | `AddIn.cs` | 插件入口、WordGit 功能区和各项操作的流程，经本地服务调用内核。 |
 | `ServiceClient.cs`、`ServiceModels.cs` | 发现服务端口与口令、请求重试，以及请求与响应的数据模型。 |
 | `Operations.cs` | 按稿件区分的后台操作状态、退出前等待，以及界面线程同步上下文。 |
-| `TaskPanes.cs`、`HistoryPane.cs`、`PaneLoadingFrame.cs`、`CommitGraph.cs` | 右侧窗格、加载框架、批注与修订列表、提交图。 |
+| `TaskPanes.cs`、`HistoryPane.cs`、`PaneLoadingFrame.cs`、`CommitGraph.cs` | 右侧窗格、加载框架、批注与修订列表、Git树。 |
 | `WordDocuments.cs` | Word 文档读写、原生对比与修订合并、两段式替换当前稿。 |
 | `QuietWord.cs` | 在独立桌面启动不可见 Word 进程生成合并稿，不抢前台焦点。 |
 | `ReturnReviewDecisions.cs`、`ReviewCommentStatus.cs`、`TrackedReviewSnapshot.cs` | 多次返稿合并的接受/拒绝处理、批注状态恢复与修订追踪。 |

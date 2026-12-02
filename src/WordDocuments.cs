@@ -773,7 +773,7 @@ namespace WordGit
         {
             var path = LocalPath(source);
             EnsureReplaceable(path);
-            if ((bool)((dynamic)source).ReadOnly) throw new InvalidOperationException("当前文档只读，请使用「另存旧版」。");
+            if ((bool)((dynamic)source).ReadOnly) throw new InvalidOperationException("当前文档只读，请使用「另存历史」。");
         }
 
 

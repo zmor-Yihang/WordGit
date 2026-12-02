@@ -77,11 +77,28 @@ pub fn migrate(paths: &AppPaths, directory: &Path) -> Result<Migration> {
     forbidden.extend(forbidden.clone().iter().filter_map(|path| fs::canonicalize(path).ok()));
     validate_target(&resolved, &forbidden)?;
     let destination = directory.join("repositories");
+    let settings = serde_json::to_vec(&Location { directory: directory.clone() })
+        .map_err(|_| Error::invalid("无法保存这个数据目录的路径。"))?;
     match fs::symlink_metadata(&destination) {
-        Ok(meta) if !is_link(&meta) && meta.is_dir() && fs::read_dir(&destination)?.next().is_none() => {
-            fs::remove_dir(&destination)?;
+        Ok(meta) if !is_link(&meta) && meta.is_dir() => {
+            if fs::read_dir(&destination)?.next().transpose()?.is_none() {
+                fs::remove_dir(&destination)?;
+            } else {
+                // Reinstalling can point to the existing store without moving or rewriting it.
+                let source_empty = match fs::symlink_metadata(&old) {
+                    Ok(meta) if !is_link(&meta) && meta.is_dir() => fs::read_dir(&old)?.next().transpose()?.is_none(),
+                    Ok(_) => false,
+                    Err(error) if error.kind() == ErrorKind::NotFound => true,
+                    Err(error) => return Err(error.into()),
+                };
+                if !source_empty {
+                    return Err(Error::invalid("当前目录和目标目录都有历史，WordGit 不会自动合并或覆盖。请保留当前目录，或选择空目录迁移。"));
+                }
+                fsutil::write_durable(&config(paths), &settings)?;
+                return Ok(Migration { paths: paths.clone().with_data_directory(directory), message: "已使用目标目录中已有的历史，未改动仓库文件。".into() });
+            }
         }
-        Ok(_) => return Err(Error::invalid("目标目录已有 repositories。请选择其他目录，以免覆盖其中的历史。")),
+        Ok(_) => return Err(Error::invalid("目标 repositories 不是普通文件夹，无法用作历史目录。")),
         Err(error) if error.kind() == ErrorKind::NotFound => {}
         Err(error) => return Err(error.into()),
     }
@@ -107,8 +124,6 @@ pub fn migrate(paths: &AppPaths, directory: &Path) -> Result<Migration> {
     }
     // Keep the old store authoritative until the whole copy and the new location are durable.
     // If saving the location fails, the staging guard removes just our verified copy.
-    let settings = serde_json::to_vec(&Location { directory: directory.clone() })
-        .map_err(|_| Error::invalid("无法保存这个数据目录的路径。"))?;
     fs::rename(&temporary.0, &destination)?;
     temporary.0 = destination;
     fsutil::sync_parent(&temporary.0);

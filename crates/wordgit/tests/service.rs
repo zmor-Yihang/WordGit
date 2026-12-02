@@ -234,6 +234,33 @@ fn commit_branch_switch_round_trip() {
 }
 
 #[test]
+fn adopts_existing_history_when_current_store_is_empty() {
+    use serde_json::json;
+    use std::fs;
+
+    let service = start();
+    let document = service.home.join("原稿.docx");
+    let original = docx("已有历史");
+    fs::write(&document, &original).unwrap();
+    let committed = api(&service, "commit", json!({ "document": document, "message": "初稿" }));
+    assert_eq!(committed.status, 200, "{:?}", committed.body);
+
+    let target = service.home.join("已有数据目录");
+    fs::create_dir(&target).unwrap();
+    let source = service.home.join("repositories");
+    fs::rename(&source, target.join("repositories")).unwrap();
+    fs::create_dir(&source).unwrap();
+    let adopted = api(&service, "settings/data-directory", json!({ "directory": target }));
+    assert_eq!(adopted.status, 200, "{:?}", adopted.body);
+    assert_eq!(adopted.body["dataDirectory"], json!(target));
+    let status = api(&service, "status", json!({ "document": document }));
+    assert_eq!(status.body["head"], committed.body["commit"]);
+    let preview = api(&service, "version/preview", json!({ "document": document, "revision": committed.body["commit"] }));
+    assert_eq!(preview.status, 200, "{:?}", preview.body);
+    assert_eq!(fs::read(preview.body["file"].as_str().unwrap()).unwrap(), original);
+}
+
+#[test]
 fn moves_history_without_invalidating_review_sessions() {
     use serde_json::json;
     use std::fs;

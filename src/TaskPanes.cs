@@ -24,8 +24,9 @@ namespace WordGit
     internal sealed class TaskPanes : IDisposable
     {
         private const int DockRight = 2;
+        private const int DockPositionNoChange = 3; // msoCTPDockPositionRestrictNoChange
         private readonly ICTPFactory factory;
-        private readonly Dictionary<int, Pane> panes = new Dictionary<int, Pane>();
+        private readonly Dictionary<Tuple<int, PaneKind>, Pane> panes = new Dictionary<Tuple<int, PaneKind>, Pane>();
 
         private sealed class Pane
         {
@@ -36,14 +37,15 @@ namespace WordGit
 
         public TaskPanes(ICTPFactory factory) { this.factory = factory; }
 
-        public void Show(object window, string documentPath, Func<Task<HistoryPaneData>> load, Action<string, HistoryAction, string, string> openVersion)
+        public void Show(object window, string documentPath, Func<Task<HistoryPaneData>> load, Action<string, HistoryAction, string, string> openVersion, PaneKind kind = PaneKind.History)
         {
             Prune();
             var handle = (int)((dynamic)window).Hwnd;
+            var key = Tuple.Create(handle, kind);
             Pane pane;
-            if (!panes.TryGetValue(handle, out pane))
+            if (!panes.TryGetValue(key, out pane))
             {
-                dynamic native = factory.CreateCTP(HistoryPane.ProgId, "WordGit · 批注、修订与提交", window);
+                dynamic native = factory.CreateCTP(HistoryPane.ProgId, kind == PaneKind.Review ? "WordGit · 批注与修订" : "WordGit · Git树", window);
                 try
                 {
                     // Keep the host from exposing an unpainted pane while the control is built.
@@ -51,10 +53,12 @@ namespace WordGit
                     catch (COMException) { }
                     var control = (HistoryPane)native.ContentControl;
                     native.DockPosition = DockRight;
+                    if (kind == PaneKind.Review) native.DockPositionRestrict = DockPositionNoChange;
                     native.Width = 420;
                     pane = new Pane { Native = native, Control = control };
+                    control.SetKind(kind);
                     control.BindAsync(load, openVersion);
-                    panes.Add(handle, pane);
+                    panes.Add(key, pane);
                 }
                 catch
                 {
@@ -62,6 +66,10 @@ namespace WordGit
                     throw;
                 }
             }
+            Pane other;
+            if (panes.TryGetValue(Tuple.Create(handle, kind == PaneKind.History ? PaneKind.Review : PaneKind.History), out other) &&
+                (bool)other.Native.Visible)
+                other.Native.Visible = false;
             if (!pane.NeedsRefresh && pane.Control.CanReuse(documentPath))
             {
                 if (!(bool)pane.Native.Visible) pane.Native.Visible = true;
@@ -79,15 +87,20 @@ namespace WordGit
 
         public string VisiblePath(object window)
         {
-            Pane pane;
-            return panes.TryGetValue((int)((dynamic)window).Hwnd, out pane) && (bool)pane.Native.Visible ? pane.Control.DocumentPath : null;
+            var handle = (int)((dynamic)window).Hwnd;
+            var pane = panes.Where(entry => entry.Key.Item1 == handle).Select(entry => entry.Value)
+                .FirstOrDefault(candidate => (bool)candidate.Native.Visible);
+            return pane == null ? null : pane.Control.DocumentPath;
         }
 
         public bool Refresh(object window)
         {
             Prune();
-            Pane pane;
-            return panes.TryGetValue((int)((dynamic)window).Hwnd, out pane) && Refresh(pane);
+            var handle = (int)((dynamic)window).Hwnd;
+            var refreshed = false;
+            foreach (var entry in panes)
+                if (entry.Key.Item1 == handle) refreshed |= Refresh(entry.Value);
+            return refreshed;
         }
 
         internal void RefreshDocument(string documentPath)
@@ -117,7 +130,7 @@ namespace WordGit
 
         private void Prune()
         {
-            foreach (var handle in panes.Where(entry => entry.Value.Control.IsDisposed || !IsWindow(new IntPtr(entry.Key))).Select(entry => entry.Key).ToArray())
+            foreach (var handle in panes.Where(entry => entry.Value.Control.IsDisposed || !IsWindow(new IntPtr(entry.Key.Item1))).Select(entry => entry.Key).ToArray())
             {
                 var pane = panes[handle];
                 panes.Remove(handle);

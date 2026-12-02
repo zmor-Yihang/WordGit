@@ -251,8 +251,12 @@ namespace WordGit
                     if (path != @"C:\test\论文.docx") throw new InvalidOperationException("History pane lost the source path");
                     selected.Add(action + ":" + first + ":" + second);
                 });
+                host.Show();
+                pane.SetKind(PaneKind.Review);
                 pane.Reload();
                 var commentList = Descendants(pane).OfType<ListBox>().Single();
+                if (!commentList.Visible || Descendants(pane).OfType<DataGridView>().Single().Visible)
+                    throw new InvalidOperationException("The review pane must not show the commit graph");
                 if (commentList.Items.Count != 5) throw new InvalidOperationException("Review list is incomplete");
                 var reviewFilter = Descendants(pane).OfType<ComboBox>().Single(box => box.AccessibleName == "筛选批注与修订");
                 reviewFilter.SelectedItem = "修订";
@@ -264,14 +268,22 @@ namespace WordGit
                 commentList.SelectedIndex = 1;
                 if (selected.Last() != "comment:5") throw new InvalidOperationException("Comment navigation sent the wrong page");
                 reviewFilter.SelectedItem = "全部";
+                var import = Descendants(pane).OfType<Button>().Single(button => button.Text == "返稿合并");
+                import.PerformClick();
+                if (!import.Enabled || selected.Last() != "ImportReview::")
+                    throw new InvalidOperationException("Pane review import did not target its document");
+                pane.SetKind(PaneKind.History);
+                pane.Reload();
+                if (commentList.Visible || import.Visible)
+                    throw new InvalidOperationException("The commit graph must not show review controls");
                 selected.Clear();
                 Render(host, Path.Combine(output, "history-pane.png"));
                 if (Descendants(pane).OfType<Button>().Any(button => button.ForeColor != SystemColors.ControlText))
                     throw new InvalidOperationException("The pane inherited dark theme text on its light surface");
                 var grid = Descendants(pane).OfType<DataGridView>().Single();
                 var filterBox = Descendants(pane).OfType<ComboBox>().Single(box => box.AccessibleName == "筛选分支");
-                var preview = Descendants(pane).OfType<Button>().Single(button => button.Text == "预览");
-                var compare = Descendants(pane).OfType<Button>().Single(button => button.Text == "对比当前稿");
+                var preview = Descendants(pane).OfType<DataGridView>().Single().ContextMenuStrip.Items.Cast<ToolStripItem>().Single(item => item.Text == "预览");
+                var compare = grid.ContextMenuStrip.Items.Cast<ToolStripItem>().Single(item => item.Text == "对比当前稿");
                 host.Opacity = 0;
                 host.Show();
                 preview.PerformClick();
@@ -283,18 +295,14 @@ namespace WordGit
                 filterBox.SelectedItem = "review";
                 if (grid.RowCount != 2 || Descendants(pane).OfType<Label>().All(label => label.Text != "当前分支  main"))
                     throw new InvalidOperationException("Branch filtering changed the current branch");
-                var compareLatest = Descendants(pane).OfType<Button>().Single(button => button.Text == "对比最新提交");
+                var compareLatest = grid.ContextMenuStrip.Items.Cast<ToolStripItem>().Single(item => item.Text == "对比最新提交");
                 compareLatest.PerformClick();
                 if (selected.Last() != "CompareLatest::")
                     throw new InvalidOperationException("Latest comparison must ignore the selected row and filter");
-                var commit = Descendants(pane).OfType<Button>().Single(button => button.Text == "提交版本");
-                commit.PerformClick();
-                if (!commit.Enabled || selected.Last() != "Commit::")
-                    throw new InvalidOperationException("Pane commit must target its current document and branch");
-                var import = Descendants(pane).OfType<Button>().Single(button => button.Text == "返稿合并");
-                import.PerformClick();
-                if (!import.Enabled || selected.Last() != "ImportReview::")
-                    throw new InvalidOperationException("Pane review import did not target its document");
+                var redundant = new[] { "提交版本", "预览", "对比当前稿", "对比最新提交", "关联", "获取", "拉取", "推送" };
+                if (Descendants(pane).OfType<Button>().Any(button => redundant.Contains(button.Text)) ||
+                    Descendants(pane).OfType<LinkLabel>().Any(link => link.Text.Contains("WordGit") || link.Text == "检查更新"))
+                    throw new InvalidOperationException("Ribbon shortcuts clutter the history pane");
                 state = WorkingCopyState.Unsaved;
                 pane.UpdateWorkingState();
                 if (Descendants(pane).OfType<Label>().All(label => label.Text != "有未保存修改"))
@@ -309,7 +317,30 @@ namespace WordGit
                     throw new InvalidOperationException("History pane did not refresh the current branch");
                 host.ClientSize = new Size(300, 440);
                 Render(host, Path.Combine(output, "history-pane-narrow.png"));
+                host.Show();
+                host.ClientSize = new Size(300, 300);
+                VerifyCommitGraphWheel(grid);
             }
+        }
+
+        private static void VerifyCommitGraphWheel(DataGridView grid)
+        {
+            if (SystemInformation.MouseWheelScrollLines <= 0) return;
+            grid.FirstDisplayedScrollingRowIndex = 0;
+            var selected = grid.SelectedRows.Cast<DataGridViewRow>().Select(row => row.Index).ToArray();
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var wheel = grid.GetType().GetMethod("OnMouseWheel", flags);
+            Action<int> scroll = delta => wheel.Invoke(grid, new object[] { new MouseEventArgs(MouseButtons.None, 0, 0, 0, delta) });
+            scroll(-60);
+            if (grid.FirstDisplayedScrollingRowIndex != 0)
+                throw new InvalidOperationException("A partial wheel detent scrolled too far");
+            scroll(-60);
+            if (grid.FirstDisplayedScrollingRowIndex != 1)
+                throw new InvalidOperationException("A complete wheel detent must scroll by one commit");
+            scroll(120);
+            if (grid.FirstDisplayedScrollingRowIndex != 0 ||
+                !selected.SequenceEqual(grid.SelectedRows.Cast<DataGridViewRow>().Select(row => row.Index)))
+                throw new InvalidOperationException("Scrolling back changed the selected commits");
         }
 
         private static HistoryPaneData AsyncPaneData(List<Revision> items, string branch)
@@ -360,7 +391,7 @@ namespace WordGit
                     throw new InvalidOperationException("The initial loading surface did not cover the pane");
                 Render(host, Path.Combine(output, "history-loading.png"));
                 host.Show();
-                if (pending.IsCompleted || Descendants(pane).OfType<Button>().Single(button => button.Text == "提交版本").Enabled)
+                if (pending.IsCompleted || Descendants(pane).OfType<Button>().Single(button => button.Text == "返稿合并").Enabled)
                     throw new InvalidOperationException("The pane did not remain responsive while metadata was pending");
 
                 var saved = true;
@@ -396,7 +427,7 @@ namespace WordGit
                 workingRelease.Set();
                 PumpUntil(() => Descendants(pane).OfType<Label>().Any(label => label.Text == "有未保存修改"));
                 if (frame.Visible || Descendants(pane).OfType<DataGridView>().Single().RowCount != items.Count ||
-                    !Descendants(pane).OfType<Button>().Single(button => button.Text == "提交版本").Enabled)
+                    !Descendants(pane).OfType<Button>().Single(button => button.Text == "返稿合并").Enabled)
                     throw new InvalidOperationException("The asynchronous pane did not apply its result");
 
                 host.ClientSize = new Size(300, 520);
@@ -492,13 +523,12 @@ namespace WordGit
                     var data = AsyncPaneData(items, "main");
                     data.InitialHistory = items;
                     result.SetResult(data);
-                    var submit = Descendants(pane).OfType<Button>().Single(button => button.Text == "提交版本");
-                    PumpUntil(() => !frame.Visible && submit.Enabled);
+                    var grid = Descendants(pane).OfType<DataGridView>().Single();
+                    PumpUntil(() => !frame.Visible && grid.Enabled);
                     var filter = Descendants(pane).OfType<ComboBox>().Single(box => box.Items.Contains("review"));
                     filter.SelectedItem = "review";
-                    var preview = Descendants(pane).OfType<Button>().Single(button => button.Text == "预览");
+                    var preview = Descendants(pane).OfType<DataGridView>().Single().ContextMenuStrip.Items.Cast<ToolStripItem>().Single(item => item.Text == "预览");
                     PumpUntil(() => preview.Enabled);
-                    var grid = Descendants(pane).OfType<DataGridView>().Single();
                     grid.CurrentCell = grid.Rows[2].Cells[1];
                     grid.ClearSelection();
                     grid.Rows[2].Selected = true;
@@ -514,7 +544,7 @@ namespace WordGit
                     if (reads != 1 || frame.Visible || !factory.Pane.Visible)
                         throw new InvalidOperationException("Reopening a cached pane restarted loading");
                     if (!panes.Refresh(window)) throw new InvalidOperationException("Explicit refresh was ignored");
-                    PumpUntil(() => reads == 2 && submit.Enabled);
+                    PumpUntil(() => reads == 2 && grid.Enabled);
                     result = new System.Threading.Tasks.TaskCompletionSource<HistoryPaneData>();
                     panes.Show(window, otherPath, load, open);
                     PumpUntil(() => reads == 3);
@@ -522,7 +552,7 @@ namespace WordGit
                     other.DocumentPath = other.HistoryPath = otherPath;
                     other.InitialHistory = items;
                     result.SetResult(other);
-                    PumpUntil(() => !frame.Visible && submit.Enabled);
+                    PumpUntil(() => !frame.Visible && grid.Enabled);
                     if (pane.DocumentPath != otherPath) throw new InvalidOperationException("A changed document reused the previous content");
                     result = new System.Threading.Tasks.TaskCompletionSource<HistoryPaneData>();
                     panes.Show(window, path, load, open);
@@ -533,13 +563,26 @@ namespace WordGit
                     result = new System.Threading.Tasks.TaskCompletionSource<HistoryPaneData>();
                     result.SetResult(other);
                     panes.Show(window, otherPath, load, open);
-                    PumpUntil(() => reads == 5 && !frame.Visible && submit.Enabled);
+                    PumpUntil(() => reads == 5 && !frame.Visible && grid.Enabled);
                     factory.Pane.Visible = false;
                     if (panes.Refresh(window)) throw new InvalidOperationException("A hidden pane reported a visible refresh");
                     Application.DoEvents();
                     if (reads != 5) throw new InvalidOperationException("A hidden pane loaded eagerly");
                     panes.Show(window, otherPath, load, open);
-                    PumpUntil(() => reads == 6 && !frame.Visible && submit.Enabled);
+                    PumpUntil(() => reads == 6 && !frame.Visible && grid.Enabled);
+                    var historyNative = factory.Pane;
+                    var reviewReads = 0;
+                    panes.Show(window, otherPath, () => { reviewReads++; return result.Task; }, open, PaneKind.Review);
+                    var reviewNative = factory.Pane;
+                    PumpUntil(() => reviewReads == 1 && Descendants(reviewNative.Control).OfType<ListBox>().Single().Visible);
+                    if (historyNative.Visible || !reviewNative.Visible || factory.Creates != 2 ||
+                        reviewNative.DockPosition != 2 || reviewNative.DockPositionRestrict != 3 || historyNative.DockPositionRestrict != 0 ||
+                        Descendants(reviewNative.Control).OfType<DataGridView>().Single().Visible ||
+                        panes.VisiblePath(window) != otherPath)
+                        throw new InvalidOperationException("The revision command did not open its own pane");
+                    panes.Show(window, otherPath, load, open);
+                    if (!historyNative.Visible || reviewNative.Visible || factory.Creates != 2 || reads != 6)
+                        throw new InvalidOperationException("Switching panes did not reuse the cached history pane");
                     Console.WriteLine("PASS: queued loads, cached reopening, explicit refresh, document changes, retry and hidden-pane invalidation.");
                 }
             }
@@ -607,6 +650,7 @@ namespace WordGit
             using (var pane = new HistoryPane { Dock = DockStyle.Fill })
             {
                 host.Controls.Add(pane);
+                pane.SetKind(PaneKind.Review);
                 pane.Bind(() => new HistoryPaneData {
                     DocumentPath = @"C:\test\审阅.docx", HistoryPath = @"C:\test\审阅.docx", Branch = "main",
                     Branches = new string[0], Load = branch => new List<Revision>(), WorkingState = () => WorkingCopyState.Unsaved,
@@ -642,7 +686,7 @@ namespace WordGit
                 var reviewFilter = Descendants(pane).OfType<ComboBox>().Single(box => box.AccessibleName == "筛选批注与修订");
                 reviewFilter.SelectedItem = "批注";
                 if (finish.Enabled || labels.All(label => label.Text != "剩余修订 3 条 · 批注 1") ||
-                    labels.All(label => label.Text != "合入分支  main"))
+                    Descendants(pane).OfType<DataGridView>().Single().Visible)
                     throw new InvalidOperationException("Filtering comments hid the pending revisions or enabled merge");
                 reviewFilter.SelectedItem = "全部";
                 var list = Descendants(pane).OfType<ListBox>().Single();
@@ -727,11 +771,12 @@ namespace WordGit
                 host.ClientSize = new Size(300, 440);
                 Render(host, Path.Combine(output, "revision-actions-narrow.png"));
                 var graph = Descendants(pane).OfType<DataGridView>().Single();
-                if (graph.Height < pane.Font.Height + 8) throw new InvalidOperationException("Review actions hid the commit graph");
+                if (graph.Visible) throw new InvalidOperationException("The revision pane showed a commit graph");
                 merging = false;
+                host.Show();
                 pane.Reload();
-                if (finish.Text != "提交版本" || !finish.Enabled)
-                    throw new InvalidOperationException("The normal commit button did not return after merge completion");
+                if (finish.Visible || !Descendants(pane).OfType<Button>().Single(button => button.Text == "返稿合并").Visible)
+                    throw new InvalidOperationException("Leaving merge mode did not restore normal review actions");
             }
         }
 
@@ -751,20 +796,33 @@ namespace WordGit
             if (tab.GetAttribute("label") != "WordGit")
                 throw new InvalidOperationException("Unexpected WordGit tab label");
             var groups = tab.ChildNodes.OfType<System.Xml.XmlElement>().Where(node => node.LocalName == "group").ToArray();
-            if (!groups.Select(group => group.GetAttribute("label")).SequenceEqual(new[] { "本地提交", "分支", "比较与审阅", "远程协作", "取回版本", "关于与更新" }))
+            if (!groups.Select(group => group.GetAttribute("label")).SequenceEqual(new[] { "本地提交", "分支", "比较与审阅", "远程协作", "历史版本", "关于与更新" }))
                 throw new InvalidOperationException("Unexpected Ribbon group order");
             if (groups.Any(group => group.ChildNodes.OfType<System.Xml.XmlElement>().Any(node => node.GetAttribute("onAction") == "OnCompressHistory")))
                 throw new InvalidOperationException("Storage optimization is exposed as a primary Ribbon button");
             var buttons = ribbon.GetElementsByTagName("button").Cast<System.Xml.XmlElement>().ToArray();
             var callbacks = buttons.Select(button => button.GetAttribute("onAction")).ToArray();
+            Func<System.Xml.XmlElement, string> caption = button => button.GetAttribute("label")
+                .Trim('\u202F').Replace("\u2060", "").Replace('\u00A0', ' ');
+            foreach (var button in buttons)
+            {
+                var label = button.GetAttribute("label");
+                var expected = button.GetAttribute("onAction") == "OnAbout"
+                    ? "WordGit\u00A0" + AppInfo.DisplayVersion
+                    : String.Join("\u2060", caption(button).Select(ch => ch.ToString()));
+                if (label != "\u202F" + expected + "\u202F")
+                    throw new InvalidOperationException("Ribbon label may wrap or lacks spacing: " + caption(button));
+            }
             if (buttons.Length != 19 || callbacks.Distinct().Count() != 19 || !callbacks.Contains("OnDeleteBranch") ||
+                !buttons.Any(button => button.GetAttribute("id") == "WordGitRevisions" && caption(button) == "修订窗口" &&
+                    button.GetAttribute("onAction") == "OnRevisions" && ((System.Xml.XmlElement)button.ParentNode).GetAttribute("id") == "WordGitReview") ||
                 callbacks.Contains("OnMergeReview") ||
                 !buttons.Any(button => button.GetAttribute("id") == "WordGitImportReview" &&
-                    button.GetAttribute("label").Replace("\u2060", "").Replace("\u200B", "") == "返稿合并") ||
-                !buttons.Any(button => button.GetAttribute("label").Replace('\u00A0', ' ') == "WordGit " + AppInfo.DisplayVersion && button.GetAttribute("onAction") == "OnAbout") ||
-                !callbacks.Contains("OnCheckUpdates") || !callbacks.Contains("OnImportReview") ||
+                    caption(button) == "返稿合并") ||
+                !buttons.Any(button => caption(button) == "WordGit " + AppInfo.DisplayVersion && button.GetAttribute("onAction") == "OnAbout") ||
+                callbacks.Contains("OnCheckUpdates") || !callbacks.Contains("OnImportReview") ||
                 !buttons.Any(button => button.GetAttribute("onAction") == "OnDataDirectory" &&
-                    button.GetAttribute("label") == "数\u2060据\u200B目\u2060录") ||
+                    caption(button) == "数据目录") ||
                 new[] { "OnLinkRemote", "OnCloneRemote", "OnFetchRemote", "OnPullRemote", "OnPushRemote" }.Any(action => !callbacks.Contains(action)) ||
                 callbacks.Contains("OnCompressHistory") || ribbon.GetElementsByTagName("menu").Cast<System.Xml.XmlElement>().Any(menu => menu.GetAttribute("id") == "WordGitMaintenance") ||
                 buttons.Any(button => String.IsNullOrEmpty(button.GetAttribute("imageMso")) == String.IsNullOrEmpty(button.GetAttribute("getImage"))) ||
@@ -806,41 +864,29 @@ namespace WordGit
                 if (dialog.Options == null || dialog.Options.Url != "https://github.com/owner/paper" || dialog.Options.Branch != "main")
                     throw new InvalidOperationException("Remote dialog lost connection options");
             }
-            var actions = new List<HistoryAction>();
             string lastFilter = null;
             var data = new HistoryPaneData {
                 DocumentPath = @"C:\test\当前稿.docx", HistoryPath = @"C:\test\当前稿.docx", Branch = "main", Head = items[0].Id,
                 Branches = new[] { "main", ReferenceText.RemotePrefix + "main" },
                 Load = filter => { lastFilter = filter; return filter == null ? items : items.Take(2).ToList(); },
                 WorkingState = () => WorkingCopyState.Clean,
-                LoadReviewItems = () => new List<DocumentReviewItem>(),
-                Remote = new RemoteState { Url = "https://github.com/owner/paper.git", RemoteBranch = "main", RemoteTip = items[2].Id, LocalTip = items[0].Id, Ahead = 2, Behind = 1 }
+                LoadReviewItems = () => new List<DocumentReviewItem>()
             };
             using (var host = new Form { ClientSize = new Size(420, 720) })
             using (var pane = new HistoryPane { Dock = DockStyle.Fill })
             {
                 host.Controls.Add(pane);
-                pane.Bind(() => data, (path, action, first, second) => actions.Add(action));
+                pane.Bind(() => data, (path, action, first, second) => { });
                 pane.Reload();
                 Render(host, Path.Combine(output, "remote-history-pane.png"));
-                if (!Descendants(pane).OfType<Label>().Any(label => label.Text.Contains("领先 2 / 落后 1")))
-                    throw new InvalidOperationException("Remote synchronization state is missing");
                 host.Show();
-                foreach (var label in new[] { "获取", "拉取", "推送" })
-                    Descendants(pane).OfType<Button>().Single(button => button.Text == label).PerformClick();
-                if (!actions.SequenceEqual(new[] { HistoryAction.FetchRemote, HistoryAction.PullRemote, HistoryAction.PushRemote }))
-                    throw new InvalidOperationException("Remote buttons sent the wrong actions");
                 var filter = Descendants(pane).OfType<ComboBox>().Single(box => box.AccessibleName == "筛选分支");
                 filter.SelectedItem = ReferenceText.RemotePrefix + "main";
                 if (lastFilter != ReferenceText.RemotePrefix + "main" || Descendants(pane).OfType<DataGridView>().Single().RowCount != 2)
                     throw new InvalidOperationException("Remote branch view did not load its own history");
                 host.ClientSize = new Size(300, 520);
                 Render(host, Path.Combine(output, "remote-history-narrow.png"));
-                data.DocumentPath = @"C:\test\合并稿.docx";
-                pane.Reload();
-                if (Descendants(pane).OfType<Button>().Any(button =>
-                    new[] { "关联", "获取", "拉取", "推送" }.Contains(button.Text) && button.Enabled))
-                    throw new InvalidOperationException("Unfinished review can synchronize as the source document");
+
             }
         }
 
@@ -1131,6 +1177,7 @@ namespace WordGit
         internal HistoryPane Control;
         public object ContentControl { get { return Control; } }
         public int DockPosition { get; set; }
+        public int DockPositionRestrict { get; set; }
         public int Width { get; set; }
         public bool Visible { get { return Control.Visible; } set { Control.Visible = value; } }
         public void Delete() { Control.Dispose(); }

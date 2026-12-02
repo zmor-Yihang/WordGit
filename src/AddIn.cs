@@ -58,6 +58,7 @@ namespace WordGit
         [DispId(19)] void OnPullRemote([MarshalAs(UnmanagedType.IDispatch)] object control);
         [DispId(20)] void OnPushRemote([MarshalAs(UnmanagedType.IDispatch)] object control);
         [DispId(21)] void OnDataDirectory([MarshalAs(UnmanagedType.IDispatch)] object control);
+        [DispId(22)] void OnRevisions([MarshalAs(UnmanagedType.IDispatch)] object control);
     }
 
     [ComVisible(true), Guid("C5707F76-F46F-4A11-800B-18E7D98377D3"), ProgId("WordGit.Connect")]
@@ -208,40 +209,40 @@ namespace WordGit
 
         internal static string RibbonMarkup(bool nativeIcons)
         {
-            // Keep 2-3 character captions together. For longer captions, allow a line break only after the first pair.
-            // WORD JOINER protects each line; ZERO WIDTH SPACE marks the intended break.
+            // Word lays out the Ribbon. Join captions into a single unbreakable run,
+            // with narrow no-break spaces at both edges for a little extra breathing room.
             var markup = @"<customUI xmlns=""http://schemas.microsoft.com/office/2006/01/customui"">
 <ribbon><tabs><tab id=""WordGitTab"" label=""WordGit"">
   <group id=""WordGitVersions"" label=""本地提交"">
-    <button id=""WordGitCommit"" label=""提&#x2060;交&#x200B;版&#x2060;本"" size=""large"" imageMso=""FileSave"" onAction=""OnCommit"" supertip=""保存当前文档并创建本地 Git 提交。"" />
-    <button id=""WordGitHistory"" label=""提&#x2060;交&#x2060;图"" size=""large"" imageMso=""ViewOutlineView"" onAction=""OnHistory"" supertip=""在 Word 右侧查看分支和提交记录，预览或对比历史版本。"" />
-    <button id=""WordGitPreview"" label=""预&#x2060;览&#x200B;版&#x2060;本"" size=""large"" imageMso=""FilePrintPreview"" onAction=""OnPreview"" supertip=""选一个历史版本，在 Word 中只读打开。"" />
+    <button id=""WordGitCommit"" label=""&#x202F;提&#x2060;交&#x2060;版&#x2060;本&#x202F;"" size=""large"" imageMso=""FileSave"" onAction=""OnCommit"" supertip=""保存当前文档并创建本地 Git 提交。"" />
+    <button id=""WordGitHistory"" label=""&#x202F;G&#x2060;i&#x2060;t&#x2060;树&#x202F;"" size=""large"" imageMso=""ViewOutlineView"" onAction=""OnHistory"" supertip=""在 Word 右侧查看分支和提交记录，预览或对比历史版本。"" />
+    <button id=""WordGitPreview"" label=""&#x202F;预&#x2060;览&#x2060;版&#x2060;本&#x202F;"" size=""large"" imageMso=""FilePrintPreview"" onAction=""OnPreview"" supertip=""选一个历史版本，在 Word 中只读打开。"" />
   </group>
   <group id=""WordGitBranches"" label=""分支"">
-    <button id=""WordGitCreateBranch"" label=""新&#x2060;建&#x200B;分&#x2060;支"" size=""large"" imageMso=""FileNew"" onAction=""OnCreateBranch"" supertip=""选择起始版本并输入新分支名称。"" />
-    <button id=""WordGitSwitchBranch"" label=""切&#x2060;换&#x200B;分&#x2060;支"" size=""large"" imageMso=""WindowSwitchWindowsMenuWord"" onAction=""OnSwitchBranch"" supertip=""选择要切换到的本地分支。"" />
-    <button id=""WordGitMergeBranch"" label=""合&#x2060;并&#x2060;分&#x2060;支"" size=""large"" imageMso=""ReviewAcceptChange"" onAction=""OnMergeBranch"" supertip=""将所选分支合入当前分支，先在 Word 中审阅修订。"" />
-    <button id=""WordGitDeleteBranch"" label=""删&#x2060;除&#x2060;分&#x2060;支"" size=""large"" imageMso=""ReviewRejectChange"" onAction=""OnDeleteBranch"" supertip=""删除已经合入当前分支的其他本地分支。"" />
+    <button id=""WordGitCreateBranch"" label=""&#x202F;新&#x2060;建&#x2060;分&#x2060;支&#x202F;"" size=""large"" imageMso=""FileNew"" onAction=""OnCreateBranch"" supertip=""选择起始版本并输入新分支名称。"" />
+    <button id=""WordGitSwitchBranch"" label=""&#x202F;切&#x2060;换&#x2060;分&#x2060;支&#x202F;"" size=""large"" imageMso=""WindowSwitchWindowsMenuWord"" onAction=""OnSwitchBranch"" supertip=""选择要切换到的本地分支。"" />
+    <button id=""WordGitMergeBranch"" label=""&#x202F;合&#x2060;并&#x2060;分&#x2060;支&#x202F;"" size=""large"" imageMso=""ReviewAcceptChange"" onAction=""OnMergeBranch"" supertip=""将所选分支合入当前分支，先在 Word 中审阅修订。"" />
+    <button id=""WordGitDeleteBranch"" label=""&#x202F;删&#x2060;除&#x2060;分&#x2060;支&#x202F;"" size=""large"" imageMso=""ReviewRejectChange"" onAction=""OnDeleteBranch"" supertip=""删除已经合入当前分支的其他本地分支。"" />
   </group>
   <group id=""WordGitReview"" label=""比较与审阅"">
-    <button id=""WordGitImportReview"" label=""返&#x2060;稿&#x2060;合&#x2060;并"" size=""large"" imageMso=""FileOpen"" onAction=""OnImportReview"" supertip=""选择送审版本和返稿文件，生成 Word 修订合并稿，可选择将原始返稿保存为独立分支。"" />
-    <button id=""WordGitCompare"" label=""对&#x2060;比&#x2060;版&#x2060;本"" size=""large"" imageMso=""ReviewCompareMenu"" onAction=""OnCompare"" supertip=""选一版与当前稿对比，或按 Ctrl 选两版对比。"" />
+    <button id=""WordGitImportReview"" label=""&#x202F;返&#x2060;稿&#x2060;合&#x2060;并&#x202F;"" size=""large"" imageMso=""FileOpen"" onAction=""OnImportReview"" supertip=""选择送审版本和返稿文件，生成 Word 修订合并稿，可选择将原始返稿保存为独立分支。"" />
+    <button id=""WordGitCompare"" label=""&#x202F;对&#x2060;比&#x2060;版&#x2060;本&#x202F;"" size=""large"" imageMso=""ReviewCompareMenu"" onAction=""OnCompare"" supertip=""选一版与当前稿对比，或按 Ctrl 选两版对比。"" />
+    <button id=""WordGitRevisions"" label=""&#x202F;修&#x2060;订&#x2060;窗&#x2060;口&#x202F;"" size=""large"" imageMso=""ReviewAcceptChange"" onAction=""OnRevisions"" supertip=""在 Word 右侧查看批注，接受或拒绝修订。"" />
   </group>
   <group id=""WordGitRemote"" label=""远程协作"">
-    <button id=""WordGitLinkRemote"" label=""关&#x2060;联&#x2060;仓&#x2060;库"" size=""large"" imageMso=""HyperlinkInsert"" onAction=""OnLinkRemote"" supertip=""为当前稿件关联一个 GitHub 仓库并获取远程历史。"" />
-    <button id=""WordGitCloneRemote"" label=""克&#x2060;隆&#x2060;稿&#x2060;件"" size=""large"" imageMso=""FileOpen"" onAction=""OnCloneRemote"" supertip=""从已有 WordGit 仓库下载历史，还原为新的本地稿件。"" />
-    <button id=""WordGitFetchRemote"" label=""获&#x2060;取"" size=""large"" imageMso=""Refresh"" onAction=""OnFetchRemote"" supertip=""下载远程提交和分支，不改动当前文档。"" />
-    <button id=""WordGitPullRemote"" label=""拉&#x2060;取"" size=""large"" imageMso=""FileOpen"" onAction=""OnPullRemote"" supertip=""获取后更新当前稿；双方有修改时生成 Word 修订合并稿。"" />
-    <button id=""WordGitPushRemote"" label=""推&#x2060;送"" size=""large"" imageMso=""FileSave"" onAction=""OnPushRemote"" supertip=""推送当前分支已经提交的版本。服务器拒绝非快进更新时请先拉取。"" />
+    <button id=""WordGitLinkRemote"" label=""&#x202F;关&#x2060;联&#x2060;仓&#x2060;库&#x202F;"" size=""large"" imageMso=""HyperlinkInsert"" onAction=""OnLinkRemote"" supertip=""为当前稿件关联一个 GitHub 仓库并获取远程历史。"" />
+    <button id=""WordGitCloneRemote"" label=""&#x202F;克&#x2060;隆&#x2060;稿&#x2060;件&#x202F;"" size=""large"" imageMso=""FileOpen"" onAction=""OnCloneRemote"" supertip=""从已有 WordGit 仓库下载历史，还原为新的本地稿件。"" />
+    <button id=""WordGitFetchRemote"" label=""&#x202F;获&#x2060;取&#x202F;"" size=""large"" imageMso=""Refresh"" onAction=""OnFetchRemote"" supertip=""下载远程提交和分支，不改动当前文档。"" />
+    <button id=""WordGitPullRemote"" label=""&#x202F;拉&#x2060;取&#x202F;"" size=""large"" imageMso=""FileOpen"" onAction=""OnPullRemote"" supertip=""获取后更新当前稿；双方有修改时生成 Word 修订合并稿。"" />
+    <button id=""WordGitPushRemote"" label=""&#x202F;推&#x2060;送&#x202F;"" size=""large"" imageMso=""FileSave"" onAction=""OnPushRemote"" supertip=""推送当前分支已经提交的版本。服务器拒绝非快进更新时请先拉取。"" />
   </group>
-  <group id=""WordGitRetrieve"" label=""取回版本"">
-    <button id=""WordGitExport"" label=""另&#x2060;存&#x200B;旧&#x2060;版"" size=""large"" imageMso=""FileSaveAs"" onAction=""OnExport"" supertip=""将所选版本另存为新的 Word 文档。"" />
-    <button id=""WordGitRestore"" label=""恢&#x2060;复&#x2060;旧&#x2060;版"" size=""large"" imageMso=""Undo"" onAction=""OnRestore"" supertip=""将历史版本恢复为当前稿，并记录一次新提交。"" />
+  <group id=""WordGitRetrieve"" label=""历史版本"">
+    <button id=""WordGitExport"" label=""&#x202F;另&#x2060;存&#x2060;历&#x2060;史&#x202F;"" size=""large"" imageMso=""FileSaveAs"" onAction=""OnExport"" supertip=""将所选版本另存为新的 Word 文档。"" />
+    <button id=""WordGitRestore"" label=""&#x202F;版&#x2060;本&#x2060;回&#x2060;退&#x202F;"" size=""large"" imageMso=""Undo"" onAction=""OnRestore"" supertip=""将历史版本恢复为当前稿，并记录一次新提交。"" />
   </group>
   <group id=""WordGitInformation"" label=""关于与更新"">
-    <button id=""WordGitDataDirectory"" label=""数&#x2060;据&#x200B;目&#x2060;录"" size=""large"" imageMso=""FileOpen"" onAction=""OnDataDirectory"" supertip=""查看或更改提交历史的存放目录。"" />
-    <button id=""WordGitAbout"" label=""WordGit {WordGitVersion}"" size=""large"" imageMso=""FileProperties"" onAction=""OnAbout"" supertip=""查看版本、作者、项目主页和反馈链接。"" />
-    <button id=""WordGitCheckUpdates"" label=""检&#x2060;查&#x2060;更&#x2060;新"" size=""large"" imageMso=""Refresh"" onAction=""OnCheckUpdates"" supertip=""检查 WordGit 版本并查看更新日志。"" />
+    <button id=""WordGitDataDirectory"" label=""&#x202F;数&#x2060;据&#x2060;目&#x2060;录&#x202F;"" size=""large"" imageMso=""FileOpen"" onAction=""OnDataDirectory"" supertip=""查看或更改提交历史的存放目录。"" />
+    <button id=""WordGitAbout"" label=""&#x202F;WordGit&#x00A0;{WordGitVersion}&#x202F;"" size=""large"" imageMso=""FileProperties"" onAction=""OnAbout"" supertip=""查看版本、作者和项目链接，或在关于窗口中检查更新。"" />
   </group>
 </tab></tabs></ribbon></customUI>"
                 .Replace("{WordGitVersion}", AppInfo.DisplayVersion);
@@ -256,6 +257,15 @@ namespace WordGit
             {
                 word.Current();
                 ShowPane(application.ActiveWindow);
+            });
+        }
+        public void OnRevisions(object control)
+        {
+            Guard(() =>
+            {
+                if (panes == null) { Notice("当前 Word 窗口无法打开修订侧栏。"); return; }
+                word.Current();
+                ShowPane(application.ActiveWindow, PaneKind.Review);
             });
         }
         public void OnPreview(object control) { OpenHistory(HistoryAction.Preview); }
@@ -310,14 +320,15 @@ namespace WordGit
             Guard(() => { while (ManageHistory(command) && !command.HasValue) { } }, changesHistory);
         }
 
-        private void ShowPane(object window)
+        private void ShowPane(object window, PaneKind kind = PaneKind.History)
         {
             var handle = (int)((dynamic)window).Hwnd;
             panes.Show(window, WordDocuments.LocalPath(DocumentForWindow(handle)), async () =>
             {
-                var data = await LoadPaneAsync(DocumentForWindow(handle));
+                var data = await LoadPaneAsync(DocumentForWindow(handle), kind);
                 if (!String.Equals(WordDocuments.LocalPath(DocumentForWindow(handle)), data.DocumentPath, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("此窗口的文档已变化，请刷新提交图。");
+                    throw new InvalidOperationException("此窗口的文档已变化，请刷新Git树。");
+                if (kind != PaneKind.Review) return data;
                 data.NavigateReviewItem = item => Guard(() => word.GoToReviewItem(DocumentForWindow(handle), item));
                 data.ResolveReviewItem = (item, accept) =>
                 {
@@ -339,7 +350,7 @@ namespace WordGit
                     var document = DocumentForWindow(handle);
                     var path = WordDocuments.LocalPath(document);
                     if (!String.Equals(shownPath, path, StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidOperationException("此窗口的文档已变化，请先刷新提交图。");
+                        throw new InvalidOperationException("此窗口的文档已变化，请先刷新Git树。");
                     if (action == HistoryAction.ImportReview)
                     {
                         word.ActivateIfNeeded(document);
@@ -367,7 +378,7 @@ namespace WordGit
                     }
                     else if (action == HistoryAction.Compare) CompareVersions(document, path, revision, other);
                     else using (Busy()) PreviewVersion(document, path, revision);
-                }, action == HistoryAction.Commit));
+                }, action == HistoryAction.Commit), kind);
         }
 
         private object DocumentForWindow(int handle)
@@ -382,7 +393,7 @@ namespace WordGit
             throw new InvalidOperationException("此文档窗口已关闭。");
         }
 
-        private static async Task<HistoryPaneData> LoadPaneAsync(object document, string storage = null)
+        private static async Task<HistoryPaneData> LoadPaneAsync(object document, PaneKind kind)
         {
             // Capture Word COM values on its UI thread; discovery, the service round trip and
             // the history read all run in the worker so nothing blocks Word before the pane paints.
@@ -400,10 +411,14 @@ namespace WordGit
                     Head = status.Head, Branches = status.Branches, InitialHistory = status.History,
                     MergeTargetBranch = review != null && review.IsPendingMerge ? review.Branch : null,
                     Load = name => Revision.List(client.Call("history", ServiceClient.Args("document", path, "branch", name)), "history"),
-                    WorkingState = workingCopy.State, Remote = status.Remote
+                    WorkingState = workingCopy.State
                 };
             });
-            result.IsSaved = () => (bool)((dynamic)document).Saved;
+            if (kind == PaneKind.History)
+            {
+                result.IsSaved = () => (bool)((dynamic)document).Saved;
+                return result;
+            }
             var pendingMerge = result.MergeTargetBranch != null;
             result.LoadReviewItems = () => WordDocuments.ReviewItems(document, !pendingMerge);
             result.ReviewSignature = () => WordDocuments.ReviewSignature(document);
@@ -708,7 +723,7 @@ namespace WordGit
             WordDocuments.SaveDocument(document);
             var author = Author;
             var client = Kernel;
-            RunInBackground(path, "恢复旧版 " + revision.Substring(0, 8), async token =>
+            RunInBackground(path, "版本回退 " + revision.Substring(0, 8), async token =>
             {
                 var prepared = await Task.Run(() => client.Call("version/restore", ServiceClient.Args(
                     "document", path, "revision", revision, "author", author)));
@@ -848,7 +863,7 @@ namespace WordGit
         private void ShowMergePane(object result)
         {
             if (panes == null) return;
-            try { ShowPane((object)((dynamic)result).ActiveWindow); }
+            try { ShowPane((object)((dynamic)result).ActiveWindow, PaneKind.Review); }
             catch (Exception error) { AppPaths.LogError("open merge review pane: " + error); }
         }
 
@@ -901,7 +916,7 @@ namespace WordGit
                     "expectedHead", expected, "expectedBranch", branch);
                 var imported = await Task.Run(() => client.Call("review/import", request));
                 var saved = Json.String(imported, "message") ?? "已归档原始返稿。";
-                if (!options.CreateMergeDraft) return saved + " 可在提交图中预览或对比返稿。";
+                if (!options.CreateMergeDraft) return saved + " 可在Git树中预览或对比返稿。";
                 try
                 {
                     return saved + " " + await GenerateBranchMerge(document, path, Json.String(imported, "source"), basis.Id);
@@ -958,7 +973,7 @@ namespace WordGit
                 var document = Json.String(result, "document") ?? options.DocumentPath;
                 word.Open(document, false);
                 try { if (panes != null) ShowPane(application.ActiveWindow); }
-                catch (Exception error) { return (Json.String(result, "message") ?? "远程历史已下载。") + Environment.NewLine + "侧栏未能打开：" + error.Message + Environment.NewLine + "可点击「提交图」重试。"; }
+                catch (Exception error) { return (Json.String(result, "message") ?? "远程历史已下载。") + Environment.NewLine + "侧栏未能打开：" + error.Message + Environment.NewLine + "可点击「Git树」重试。"; }
                 return Json.String(result, "message") ?? "远程历史已下载。";
             }, true);
         }

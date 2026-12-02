@@ -179,7 +179,7 @@ namespace WordGitSetup
             location.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             location.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             var locationLabel = new Label { Text = "数据目录", AutoSize = true };
-            var locationHint = new Label { Text = "更改位置会迁移已有提交历史。", AutoSize = true };
+            var locationHint = new Label { Text = "当前没有历史时，可沿用已有数据目录。", AutoSize = true };
             location.Controls.Add(locationLabel, 0, 0);
             location.Controls.Add(dataDirectory, 0, 1);
             location.Controls.Add(browse, 1, 1);

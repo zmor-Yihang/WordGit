@@ -60,7 +60,7 @@ namespace WordGit
             this.head = head;
             this.branch = branch;
             this.loadBranch = loadBranch;
-            Text = "WordGit · 提交图";
+            Text = "WordGit · Git树";
             StartPosition = FormStartPosition.CenterParent;
             Font = SystemFonts.MessageBoxFont;
             AutoScaleMode = AutoScaleMode.Font;
@@ -115,7 +115,7 @@ namespace WordGit
             layout.Controls.Add(actions, 0, 6);
             AddVersionAction(actions, "打开预览", HistoryAction.Preview, command);
             AddVersionAction(actions, "对比版本", HistoryAction.Compare, command);
-            AddVersionAction(actions, "另存旧版", HistoryAction.Export, command);
+            AddVersionAction(actions, "另存历史", HistoryAction.Export, command);
             if (allowRestore) AddVersionAction(actions, "恢复为当前稿", HistoryAction.Restore, command);
             if (allowRestore) AddVersionAction(actions, "返稿合并", HistoryAction.ImportReview, command);
             if (command == HistoryAction.Merge) AddVersionAction(actions, "合并两版", HistoryAction.Merge, command);
@@ -192,7 +192,7 @@ namespace WordGit
             history.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
             history.Margin = new Padding(0);
             history.RowTemplate.Height = Math.Max(28, Font.Height + 14);
-            Column("提交图", Math.Max(64, 19 * rows.Select(row => row.Columns).DefaultIfEmpty(1).Max() + 16));
+            Column("Git树", Math.Max(64, 19 * rows.Select(row => row.Columns).DefaultIfEmpty(1).Max() + 16));
             Column("提交说明", 220).AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
             Column("哈希", 90);
             Column("作者", 105);
