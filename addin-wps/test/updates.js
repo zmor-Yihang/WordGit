@@ -14,7 +14,7 @@ function release(tag, options) {
 }
 
 async function run() {
-    const api = "https://api.github.com/repos/QTH1225/WordGit/releases?per_page=25";
+    const api = "https://api.github.com/repos/zmor-Yihang/WordGit/releases?per_page=25";
     const releases = [
         release("v0.12.3", {draft: true}),
         release("v0.12.1-beta.2"),
@@ -62,7 +62,7 @@ async function run() {
     let result = await wg.checkUpdates(true);
     assert.equal(result.version, "0.12.1-beta.10");
     assert.equal(result.notes, "更新日志");
-    assert.equal(result.url, "https://github.com/QTH1225/WordGit/releases/download/v0.12.1-beta.10/WordGit-0.12.1-beta.10-linux-x86_64.tar.gz");
+    assert.equal(result.url, "https://github.com/zmor-Yihang/WordGit/releases/download/v0.12.1-beta.10/WordGit-0.12.1-beta.10-linux-x86_64.tar.gz");
     assert.equal(wg.isUpdateLink(result.url), true);
     assert.equal(wg.isUpdateLink("https://example.invalid/"), false);
     win.navigator.platform = "MacIntel";
@@ -74,11 +74,11 @@ async function run() {
     result = await wg.checkUpdates(true);
     assert.equal(result.direct, false);
     assert.ok(result.url.endsWith("/tag/v0.12.1-beta.10"));
-    assert.equal(wg.isUpdateLink("https://github.com/QTH1225/WordGit/releases/download/v0.12.1-beta.10/WordGit-0.12.1-beta.10-macos-arm64.tar.gz"), false);
+    assert.equal(wg.isUpdateLink("https://github.com/zmor-Yihang/WordGit/releases/download/v0.12.1-beta.10/WordGit-0.12.1-beta.10-macos-arm64.tar.gz"), false);
     releases[3].assets.push({name: "WordGit-0.12.1-beta.10-macos-universal.tar.gz", state: "uploaded",
         browser_download_url: "https://example.invalid/"});
     result = await wg.checkUpdates(true);
-    assert.equal(result.url, "https://github.com/QTH1225/WordGit/releases/download/v0.12.1-beta.10/WordGit-0.12.1-beta.10-macos-universal.tar.gz");
+    assert.equal(result.url, "https://github.com/zmor-Yihang/WordGit/releases/download/v0.12.1-beta.10/WordGit-0.12.1-beta.10-macos-universal.tar.gz");
     assert.equal(wg.isUpdateLink(result.url), true);
     win.navigator.platform = "Linux aarch64";
     result = await wg.checkUpdates(true);

@@ -9,10 +9,11 @@ namespace WordGit
         internal const string Author = "QTH1225";
         internal const string ProjectUrl = "https://github.com/QTH1225/WordGit";
         internal const string AuthorUrl = "https://github.com/QTH1225";
-        internal const string ReleasesUrl = ProjectUrl + "/releases";
+        private const string ReleasesRepository = "zmor-Yihang/WordGit";
+        internal const string ReleasesUrl = "https://github.com/" + ReleasesRepository + "/releases";
         internal const string IssuesUrl = ProjectUrl + "/issues";
         internal const string LicenseUrl = ProjectUrl + "/blob/main/LICENSE";
-        internal const string ReleasesApi = "https://api.github.com/repos/QTH1225/WordGit/releases?per_page=25";
+        internal const string ReleasesApi = "https://api.github.com/repos/" + ReleasesRepository + "/releases?per_page=25";
         internal static Version Version { get { return typeof(AppInfo).Assembly.GetName().Version; } }
         internal static string DisplayVersion { get { return ((System.Reflection.AssemblyInformationalVersionAttribute)Attribute.GetCustomAttribute(typeof(AppInfo).Assembly, typeof(System.Reflection.AssemblyInformationalVersionAttribute))).InformationalVersion; } }
 

@@ -4,11 +4,11 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/QTH1225/WordGit/releases"><img src="https://img.shields.io/github/v/release/QTH1225/WordGit?include_prereleases&amp;sort=semver&amp;style=flat&amp;color=blue" alt="GitHub Release"></a>
+  <a href="https://github.com/zmor-Yihang/WordGit/releases"><img src="https://img.shields.io/github/v/release/zmor-Yihang/WordGit?include_prereleases&amp;sort=semver&amp;style=flat&amp;color=blue" alt="GitHub Release"></a>
   <a href="https://github.com/QTH1225/WordGit/actions/workflows/ci.yml"><img src="https://github.com/QTH1225/WordGit/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-blue?style=flat" alt="GPL-3.0-only"></a>
   <a href="#项目结构"><img src="https://img.shields.io/badge/Core-Rust-orange?style=flat&amp;logo=rust" alt="Rust 内核"></a>
-  <a href="https://github.com/QTH1225/WordGit/releases"><img src="https://img.shields.io/github/downloads/QTH1225/WordGit/total?style=flat&amp;color=blue" alt="GitHub 下载次数"></a>
+  <a href="https://github.com/zmor-Yihang/WordGit/releases"><img src="https://img.shields.io/github/downloads/zmor-Yihang/WordGit/total?style=flat&amp;color=blue" alt="GitHub 下载次数"></a>
   <a href="https://github.com/QTH1225/WordGit/stargazers"><img src="https://img.shields.io/github/stars/QTH1225/WordGit?style=flat&amp;color=red" alt="GitHub Stars"></a>
   <a href="https://github.com/QTH1225/WordGit/commits/main"><img src="https://img.shields.io/github/last-commit/QTH1225/WordGit/main?style=flat&amp;color=blue" alt="最近提交"></a>
 </p>
@@ -86,7 +86,7 @@ WordGit 为 Word 和 WPS 文字的 `.docx` 稿件提供 Git 版本管理。你�
 
 ## 安装与环境要求
 
-从 [GitHub Releases](https://github.com/QTH1225/WordGit/releases) 下载对应的安装包。Windows 安装包可部署 Word 和 WPS 文字加载项，Linux x86_64 包适用于 WPS 文字。
+从 [GitHub Releases](https://github.com/zmor-Yihang/WordGit/releases) 下载对应的安装包。Windows 安装包可部署 Word 和 WPS 文字加载项，Linux x86_64 包适用于 WPS 文字。
 
 | 平台 | 安装包 | 安装入口 |
 | --- | --- | --- |

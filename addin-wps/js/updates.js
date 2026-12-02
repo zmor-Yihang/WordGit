@@ -1,8 +1,8 @@
 (function (global) {
     "use strict";
     var WG = global.WordGit;
-    var api = "https://api.github.com/repos/QTH1225/WordGit/releases?per_page=25";
-    var releasesUrl = "https://github.com/QTH1225/WordGit/releases";
+    var api = "https://api.github.com/repos/zmor-Yihang/WordGit/releases?per_page=25";
+    var releasesUrl = "https://github.com/zmor-Yihang/WordGit/releases";
     var dialogOpen = false;
     var started = false;
     var checkedManually = false;
