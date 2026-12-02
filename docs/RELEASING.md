@@ -2,7 +2,7 @@
 
 ## 当前版本
 
-WordGit 0.14.0 修复 Word 保存后侧栏状态未刷新的问题。Linux WPS 升级会替换后台内核，沿用已有数据目录。GitHub Release 和插件更新窗口共用 `CHANGELOG.md` 中本版本的内容。
+WordGit 0.15.0 调整 Word 功能区与独立侧栏，修复修订窗口停靠冲突，并改进安装结果反馈和旧历史目录接入。GitHub Release 和插件更新窗口共用 `CHANGELOG.md` 中本版本的内容。
 
 0.12.0 把版本历史统一到 Rust 内核：
 

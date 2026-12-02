@@ -149,7 +149,8 @@ namespace WordGitSetup
         private readonly Button browse = new Button { Text = "浏览…", AutoSize = true };
         private readonly TextBox dataDirectory = new TextBox { Dock = DockStyle.Fill, AccessibleName = "数据目录" };
         private readonly ProgressBar progress = new ProgressBar { Dock = DockStyle.Fill, Height = 14, Visible = false, Style = ProgressBarStyle.Marquee };
-        private bool busy, removed;
+        private readonly FlowLayoutPanel links = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 10) };
+        private bool busy, removed, installationCompleted;
 
         public SetupForm(Payload payload, bool uninstallMode, bool checkEnvironment = true)
         {
@@ -172,7 +173,6 @@ namespace WordGitSetup
             Controls.Add(layout);
             layout.Controls.Add(new Label { Text = "WordGit " + new Version(payload.Manifest.Version).ToString(3), Font = new Font(Font.FontFamily, 20, FontStyle.Bold), AutoSize = true }, 0, 0);
             layout.Controls.Add(new Label { Text = "适用于 Microsoft Word 和 WPS 文字。\r\n安装、更新或卸载前，请保存并关闭编辑器。", AutoSize = true, Margin = new Padding(0, 10, 0, 10) }, 0, 1);
-            var links = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 10) };
             AddLink(links, "下载 Git for Windows", "https://git-scm.com/install/windows");
             AddLink(links, "下载 .NET Framework 4.8", "https://dotnet.microsoft.com/download/dotnet-framework/net48");
             layout.Controls.Add(links, 0, 2);
@@ -207,7 +207,7 @@ namespace WordGitSetup
             var buttons = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 12, 0, 0), WrapContents = true };
             foreach (var button in new[] { install, uninstall, check, close }) { button.Padding = new Padding(8, 3, 8, 3); buttons.Controls.Add(button); }
             layout.Controls.Add(buttons, 0, 6);
-            install.Click += (sender, args) =>
+            install.Click += async (sender, args) =>
             {
                 var selected = dataDirectory.Text.Trim();
                 if (!uninstallMode && selected.Length == 0) { dataDirectory.Focus(); return; }
@@ -219,15 +219,15 @@ namespace WordGitSetup
                         return;
                     }
                 }
-                Run("", uninstallMode || String.Equals(CurrentDataDirectory(), selected, StringComparison.OrdinalIgnoreCase) ? null : selected);
+                await Run("", uninstallMode || String.Equals(CurrentDataDirectory(), selected, StringComparison.OrdinalIgnoreCase) ? null : selected);
             };
             browse.Click += (sender, args) => BrowseDataDirectory();
-            uninstall.Click += (sender, args) => Run("-Uninstall");
-            check.Click += (sender, args) => Run("-CheckOnly");
+            uninstall.Click += async (sender, args) => await Run("-Uninstall");
+            check.Click += async (sender, args) => await Run("-CheckOnly");
             close.Click += (sender, args) => Close();
             FormClosing += (sender, args) => { if (busy) args.Cancel = true; };
             FormClosed += (sender, args) => { if (removed) Program.ScheduleCleanup(); };
-            if (!uninstallMode && checkEnvironment) Shown += (sender, args) => Run("-CheckOnly");
+            if (!uninstallMode && checkEnvironment) Shown += async (sender, args) => await Run("-CheckOnly");
         }
 
         private static string CurrentDataDirectory()
@@ -312,9 +312,9 @@ namespace WordGitSetup
             return "先保存文档并关闭 Word 和 WPS，再试一次。如果仍失败，请复制详细输出和退出代码反馈。";
         }
 
-        internal async void Run(string mode, string selectedDirectory = null)
+        internal async Task Run(string mode, string selectedDirectory = null)
         {
-            if (busy) return;
+            if (busy || installationCompleted) return;
             busy = true;
             foreach (var button in new[] { install, uninstall, check, close }) button.Enabled = false;
             browse.Enabled = dataDirectory.Enabled = false;
@@ -330,6 +330,7 @@ namespace WordGitSetup
                 {
                     var title = mode == "-CheckOnly" ? "环境检查通过" : mode == "-Uninstall" ? "卸载完成" : "安装 / 更新完成";
                     log.Text = title + "\r\n\r\n" + result.Output.Trim();
+                    installationCompleted = String.IsNullOrEmpty(mode);
                 }
                 else ShowFailure(mode, result.Output, result.Code);
             }
@@ -338,8 +339,14 @@ namespace WordGitSetup
             {
                 busy = false;
                 progress.Visible = false;
-                foreach (var button in new[] { install, uninstall, check, close }) button.Enabled = true;
-                browse.Enabled = dataDirectory.Enabled = true;
+                install.Enabled = uninstall.Enabled = check.Enabled = browse.Enabled = dataDirectory.Enabled = !installationCompleted;
+                foreach (Control link in links.Controls) link.Enabled = !installationCompleted;
+                close.Enabled = true;
+                if (installationCompleted)
+                {
+                    AcceptButton = close;
+                    close.Focus();
+                }
             }
         }
     }

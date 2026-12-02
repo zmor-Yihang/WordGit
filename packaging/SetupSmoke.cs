@@ -122,38 +122,47 @@ namespace WordGitSetup
                     var title = All(form).Single(control => control.AccessibleName == "失败标题");
                     var details = All(form).Single(control => control.AccessibleName == "失败原因与解决方法");
                     var check = All(form).OfType<Button>().Single(button => button.Text == "检查环境");
-                    form.Run("");
-                    WaitForCheck(check);
+                    WaitForOperation(form.Run(""));
                     if (!title.Visible || title.Text != "安装 / 更新失败" || !details.Visible ||
                         !details.Parent.ClientRectangle.Contains(details.Bounds) ||
                         !details.Text.Contains("失败原因：请先保存并关闭所有 Word 窗口") ||
                         !details.Text.Contains("解决方法：保存文档并退出所有 Word 窗口") || !details.Text.Contains("退出代码：1"))
                         throw new Exception("Installation failure did not show its reason and recovery steps.");
 
-                    form.Run("-CheckOnly");
-                    WaitForCheck(check);
+                    WaitForOperation(form.Run("-CheckOnly"));
+                    if (!check.Enabled) throw new Exception("Environment checking must remain available before installation completes.");
                     if (!title.Visible || title.Text != "环境检查失败")
                         throw new Exception("Environment check failure was not distinguished from installation failure.");
 
                     File.WriteAllText(script, "exit 0");
-                    form.Run("");
-                    WaitForCheck(check);
+                    WaitForOperation(form.Run("-CheckOnly"));
+                    if (!check.Enabled) throw new Exception("Environment checking must remain available before installation completes.");
+                    var close = All(form).OfType<Button>().Single(button => button.Text == "关闭");
+                    WaitForOperation(form.Run(""));
+                    if (!close.Enabled) throw new Exception("Close is disabled after installation.");
                     if (title.Visible || details.Visible || !All(form).OfType<TextBox>().Any(box => box.Visible && box.Text.StartsWith("安装 / 更新完成")))
-                        throw new Exception("A successful retry did not clear the failure state.");
+                        throw new Exception("A successful retry did not clear the failure state: " + (title.Visible ? details.Text :
+                            String.Join(" | ", All(form).OfType<TextBox>().Where(box => box.Visible).Select(box => box.Text))));
+                    if (All(form).Any(control => (control is Button && control != close || control is LinkLabel ||
+                        control.AccessibleName == "数据目录") && control.Enabled) || form.AcceptButton != close)
+                        throw new Exception("Only Close should remain available after successful installation.");
+                    close.PerformClick();
+                    if (!form.IsDisposed) throw new Exception("Close did not exit completed Setup.");
                 }
             }
             finally { File.WriteAllBytes(script, original); }
         }
 
-        private static void WaitForCheck(Button check)
+        private static void WaitForOperation(System.Threading.Tasks.Task operation)
         {
             var timer = System.Diagnostics.Stopwatch.StartNew();
-            while (!check.Enabled && timer.ElapsedMilliseconds < 10000)
+            while (!operation.IsCompleted && timer.ElapsedMilliseconds < 10000)
             {
                 Application.DoEvents();
                 System.Threading.Thread.Sleep(10);
             }
-            if (!check.Enabled) throw new Exception("Setup operation timed out.");
+            if (!operation.IsCompleted) throw new Exception("Setup operation timed out.");
+            operation.GetAwaiter().GetResult();
         }
 
         [STAThread]

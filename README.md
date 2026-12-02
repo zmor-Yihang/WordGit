@@ -90,9 +90,9 @@ WordGit 为 Word 和 WPS 文字的 `.docx` 稿件提供 Git 版本管理。你�
 
 | 平台 | 安装包 | 安装入口 |
 | --- | --- | --- |
-| Windows 10 / 11 x64 | `WordGit-0.14.0-Setup.exe` 或 `WordGit-0.14.0-windows.zip` | 图形安装程序或 [WPS 独立安装](docs/WPS.md#安装windows) |
-| Linux x86_64 | `WordGit-0.14.0-linux-x86_64.tar.gz` | 解压后运行 `./install.sh`，详见 [Linux WPS 安装](docs/WPS.md#安装linux) |
-| macOS 12+（Apple Silicon / Intel） | `WordGit-0.14.0-macos-universal.tar.gz` | 适用于 WPS 文字。解压后双击 `Install.command` 或运行 `./install.sh`，详见 [macOS 安装说明](docs/MACOS.md) |
+| Windows 10 / 11 x64 | `WordGit-0.15.0-Setup.exe` 或 `WordGit-0.15.0-windows.zip` | 图形安装程序或 [WPS 独立安装](docs/WPS.md#安装windows) |
+| Linux x86_64 | `WordGit-0.15.0-linux-x86_64.tar.gz` | 解压后运行 `./install.sh`，详见 [Linux WPS 安装](docs/WPS.md#安装linux) |
+| macOS 12+（Apple Silicon / Intel） | `WordGit-0.15.0-macos-universal.tar.gz` | 适用于 WPS 文字。解压后双击 `Install.command` 或运行 `./install.sh`，详见 [macOS 安装说明](docs/MACOS.md) |
 
 ### Windows 安装要求
 
@@ -111,7 +111,7 @@ WordGit 为 Word 和 WPS 文字的 `.docx` 稿件提供 Git 版本管理。你�
 4. 阅读 [插件使用免责声明](docs/INSTALL-DISCLAIMER.md)。同意后勾选 **我同意**，点击 **继续安装**。
 5. 重新打开 Word，进入顶部 **WordGit** 选项卡。选项卡缺失时可按文档排查。 [加载项排查](#没有看到-wordgit-选项卡时)
 
-ZIP 包的用法相同。完整解压 `WordGit-0.14.0-windows.zip`，运行其中的 `WordGit.Setup.exe`。也可以双击 `Install.cmd` 安装或用 `Check.cmd` 检查环境。
+ZIP 包的用法相同。完整解压 `WordGit-0.15.0-windows.zip`，运行其中的 `WordGit.Setup.exe`。也可以双击 `Install.cmd` 安装或用 `Check.cmd` 检查环境。
 
 安装作用于当前 Windows 用户。升级时直接运行新版安装程序，已有提交、分支和审阅稿继续保留。卸载可从 Windows“已安装的应用”或安装程序进入，历史数据也会保留。
 
@@ -177,12 +177,12 @@ WPS 文字用户可在 **工具 → WPS 加载项** 查看 WordGit 的启用状�
 
 | 分组 | 用法 |
 | --- | --- |
-| 本地提交 | 提交当前稿，在**Git树**中查看历史、预览旧版或对比当前稿。 |
-| 分支 | 从一个提交新建分支。工作完成后，合并分支并清理已合入的其他分支。 |
+| 本地 | 提交当前稿，在**Git树**中查看历史、预览旧版或对比当前稿。 |
+| 版本管理 | **另存历史**生成新文件，**版本回退**写回当前稿并生成一条新提交。 |
 | 比较与审阅 | **对比版本**支持比较当前稿和旧版，按住 Ctrl 可选两个历史版本。收到审阅稿后用**返稿合并**。 |
-| 远程协作 | **关联仓库**连接当前稿，**克隆稿件**将仓库历史还原为本地 DOCX。日常用**获取**查看远程进展，用**拉取**合入远程修改，再**推送**本地提交。 |
-| 历史版本 | **另存历史**生成新文件，**版本回退**写回当前稿并生成一条新提交。 |
-| 关于与更新 | 查看当前版本、检查更新或迁移数据目录。关于窗口可单独开启 Beta 更新提醒。 |
+| 分支 | 从一个提交新建分支。工作完成后，合并分支并清理已合入的其他分支。 |
+| 远程协作 | **关联仓库**连接当前稿，**克隆**将仓库历史还原为本地 DOCX。日常用**获取**查看远程进展，用**拉取**合入远程修改，再**推送**本地提交。 |
+| 关于 | 查看当前版本、检查更新或迁移数据目录。关于窗口可单独开启 Beta 更新提醒。 |
 
 在右侧窗格点击批注或修订即可跳到正文。处理一条修订后会定位到下一条，合并稿审阅完毕后点 **完成合并**。 [使用说明](docs/USAGE.md)
 

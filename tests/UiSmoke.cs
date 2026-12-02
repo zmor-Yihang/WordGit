@@ -576,7 +576,7 @@ namespace WordGit
                     var reviewNative = factory.Pane;
                     PumpUntil(() => reviewReads == 1 && Descendants(reviewNative.Control).OfType<ListBox>().Single().Visible);
                     if (historyNative.Visible || !reviewNative.Visible || factory.Creates != 2 ||
-                        reviewNative.DockPosition != 2 || reviewNative.DockPositionRestrict != 3 || historyNative.DockPositionRestrict != 0 ||
+                        reviewNative.DockPosition != 2 || reviewNative.DockPositionRestrict != 1 || historyNative.DockPositionRestrict != 0 ||
                         Descendants(reviewNative.Control).OfType<DataGridView>().Single().Visible ||
                         panes.VisiblePath(window) != otherPath)
                         throw new InvalidOperationException("The revision command did not open its own pane");
@@ -606,7 +606,7 @@ namespace WordGit
                 const System.Reflection.BindingFlags fields = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
                 var connect = new Connect();
                 typeof(Connect).GetField("application", fields).SetValue(connect, (object)application);
-                var factory = new PaneTestFactory(host);
+                var factory = new PaneTestFactory(host) { RejectDockRestriction = true };
                 connect.CTPFactoryAvailable(factory);
                 Array custom = null;
                 try
@@ -796,7 +796,7 @@ namespace WordGit
             if (tab.GetAttribute("label") != "WordGit")
                 throw new InvalidOperationException("Unexpected WordGit tab label");
             var groups = tab.ChildNodes.OfType<System.Xml.XmlElement>().Where(node => node.LocalName == "group").ToArray();
-            if (!groups.Select(group => group.GetAttribute("label")).SequenceEqual(new[] { "本地提交", "分支", "比较与审阅", "远程协作", "历史版本", "关于与更新" }))
+            if (!groups.Select(group => group.GetAttribute("label")).SequenceEqual(new[] { "本地", "版本管理", "比较与审阅", "分支", "远程协作", "关于" }))
                 throw new InvalidOperationException("Unexpected Ribbon group order");
             if (groups.Any(group => group.ChildNodes.OfType<System.Xml.XmlElement>().Any(node => node.GetAttribute("onAction") == "OnCompressHistory")))
                 throw new InvalidOperationException("Storage optimization is exposed as a primary Ribbon button");
@@ -808,7 +808,7 @@ namespace WordGit
             {
                 var label = button.GetAttribute("label");
                 var expected = button.GetAttribute("onAction") == "OnAbout"
-                    ? "WordGit\u00A0" + AppInfo.DisplayVersion
+                    ? "WordGit"
                     : String.Join("\u2060", caption(button).Select(ch => ch.ToString()));
                 if (label != "\u202F" + expected + "\u202F")
                     throw new InvalidOperationException("Ribbon label may wrap or lacks spacing: " + caption(button));
@@ -819,7 +819,7 @@ namespace WordGit
                 callbacks.Contains("OnMergeReview") ||
                 !buttons.Any(button => button.GetAttribute("id") == "WordGitImportReview" &&
                     caption(button) == "返稿合并") ||
-                !buttons.Any(button => caption(button) == "WordGit " + AppInfo.DisplayVersion && button.GetAttribute("onAction") == "OnAbout") ||
+                !buttons.Any(button => caption(button) == "WordGit" && button.GetAttribute("onAction") == "OnAbout") ||
                 callbacks.Contains("OnCheckUpdates") || !callbacks.Contains("OnImportReview") ||
                 !buttons.Any(button => button.GetAttribute("onAction") == "OnDataDirectory" &&
                     caption(button) == "数据目录") ||
@@ -1162,11 +1162,12 @@ namespace WordGit
         private readonly Form host;
         internal PaneTestNative Pane;
         internal int Creates;
+        internal bool RejectDockRestriction;
         internal PaneTestFactory(Form host) { this.host = host; }
         public object CreateCTP(string controlId, string title, object window)
         {
             Creates++;
-            Pane = new PaneTestNative { Control = new HistoryPane { Dock = DockStyle.Fill } };
+            Pane = new PaneTestNative { Control = new HistoryPane { Dock = DockStyle.Fill }, RejectDockRestriction = RejectDockRestriction };
             host.Controls.Add(Pane.Control);
             return Pane;
         }
@@ -1177,7 +1178,17 @@ namespace WordGit
         internal HistoryPane Control;
         public object ContentControl { get { return Control; } }
         public int DockPosition { get; set; }
-        public int DockPositionRestrict { get; set; }
+        internal bool RejectDockRestriction;
+        private int dockPositionRestrict;
+        public int DockPositionRestrict
+        {
+            get { return dockPositionRestrict; }
+            set
+            {
+                if (RejectDockRestriction) throw new System.Runtime.InteropServices.COMException("指定的限制与当前停靠位置冲突。");
+                dockPositionRestrict = value;
+            }
+        }
         public int Width { get; set; }
         public bool Visible { get { return Control.Visible; } set { Control.Visible = value; } }
         public void Delete() { Control.Dispose(); }

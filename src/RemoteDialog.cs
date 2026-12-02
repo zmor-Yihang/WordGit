@@ -59,7 +59,7 @@ namespace WordGit
             var actions = DialogLayout.Buttons(true);
             var cancel = DialogLayout.Button("取消");
             cancel.DialogResult = DialogResult.Cancel;
-            var accept = DialogLayout.Button(clone ? "克隆稿件" : "关联并获取");
+            var accept = DialogLayout.Button(clone ? "克隆" : "关联并获取");
             accept.Enabled = false;
             EventHandler validate = (sender, args) => accept.Enabled = !String.IsNullOrWhiteSpace(Url.Text) &&
                 !String.IsNullOrWhiteSpace(Branch.Text) && (!clone || !String.IsNullOrWhiteSpace(DocumentPath.Text));

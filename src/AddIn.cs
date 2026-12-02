@@ -8,9 +8,9 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 [assembly: ComVisible(false)]
-[assembly: System.Reflection.AssemblyVersion("0.14.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.14.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("0.14.0")]
+[assembly: System.Reflection.AssemblyVersion("0.15.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.15.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("0.15.0")]
 [assembly: System.Reflection.AssemblyProduct("WordGit")]
 [assembly: System.Reflection.AssemblyTitle("WordGit Word 版本管理插件")]
 
@@ -213,10 +213,19 @@ namespace WordGit
             // with narrow no-break spaces at both edges for a little extra breathing room.
             var markup = @"<customUI xmlns=""http://schemas.microsoft.com/office/2006/01/customui"">
 <ribbon><tabs><tab id=""WordGitTab"" label=""WordGit"">
-  <group id=""WordGitVersions"" label=""本地提交"">
+  <group id=""WordGitVersions"" label=""本地"">
     <button id=""WordGitCommit"" label=""&#x202F;提&#x2060;交&#x2060;版&#x2060;本&#x202F;"" size=""large"" imageMso=""FileSave"" onAction=""OnCommit"" supertip=""保存当前文档并创建本地 Git 提交。"" />
     <button id=""WordGitHistory"" label=""&#x202F;G&#x2060;i&#x2060;t&#x2060;树&#x202F;"" size=""large"" imageMso=""ViewOutlineView"" onAction=""OnHistory"" supertip=""在 Word 右侧查看分支和提交记录，预览或对比历史版本。"" />
     <button id=""WordGitPreview"" label=""&#x202F;预&#x2060;览&#x2060;版&#x2060;本&#x202F;"" size=""large"" imageMso=""FilePrintPreview"" onAction=""OnPreview"" supertip=""选一个历史版本，在 Word 中只读打开。"" />
+  </group>
+  <group id=""WordGitRetrieve"" label=""版本管理"">
+    <button id=""WordGitExport"" label=""&#x202F;另&#x2060;存&#x2060;历&#x2060;史&#x202F;"" size=""large"" imageMso=""FileSaveAs"" onAction=""OnExport"" supertip=""将所选版本另存为新的 Word 文档。"" />
+    <button id=""WordGitRestore"" label=""&#x202F;版&#x2060;本&#x2060;回&#x2060;退&#x202F;"" size=""large"" imageMso=""Undo"" onAction=""OnRestore"" supertip=""将历史版本恢复为当前稿，并记录一次新提交。"" />
+  </group>
+  <group id=""WordGitReview"" label=""比较与审阅"">
+    <button id=""WordGitImportReview"" label=""&#x202F;返&#x2060;稿&#x2060;合&#x2060;并&#x202F;"" size=""large"" imageMso=""FileOpen"" onAction=""OnImportReview"" supertip=""选择送审版本和返稿文件，生成 Word 修订合并稿，可选择将原始返稿保存为独立分支。"" />
+    <button id=""WordGitCompare"" label=""&#x202F;对&#x2060;比&#x2060;版&#x2060;本&#x202F;"" size=""large"" imageMso=""ReviewCompareMenu"" onAction=""OnCompare"" supertip=""选一版与当前稿对比，或按 Ctrl 选两版对比。"" />
+    <button id=""WordGitRevisions"" label=""&#x202F;修&#x2060;订&#x2060;窗&#x2060;口&#x202F;"" size=""large"" imageMso=""ReviewAcceptChange"" onAction=""OnRevisions"" supertip=""在 Word 右侧查看批注，接受或拒绝修订。"" />
   </group>
   <group id=""WordGitBranches"" label=""分支"">
     <button id=""WordGitCreateBranch"" label=""&#x202F;新&#x2060;建&#x2060;分&#x2060;支&#x202F;"" size=""large"" imageMso=""FileNew"" onAction=""OnCreateBranch"" supertip=""选择起始版本并输入新分支名称。"" />
@@ -224,28 +233,18 @@ namespace WordGit
     <button id=""WordGitMergeBranch"" label=""&#x202F;合&#x2060;并&#x2060;分&#x2060;支&#x202F;"" size=""large"" imageMso=""ReviewAcceptChange"" onAction=""OnMergeBranch"" supertip=""将所选分支合入当前分支，先在 Word 中审阅修订。"" />
     <button id=""WordGitDeleteBranch"" label=""&#x202F;删&#x2060;除&#x2060;分&#x2060;支&#x202F;"" size=""large"" imageMso=""ReviewRejectChange"" onAction=""OnDeleteBranch"" supertip=""删除已经合入当前分支的其他本地分支。"" />
   </group>
-  <group id=""WordGitReview"" label=""比较与审阅"">
-    <button id=""WordGitImportReview"" label=""&#x202F;返&#x2060;稿&#x2060;合&#x2060;并&#x202F;"" size=""large"" imageMso=""FileOpen"" onAction=""OnImportReview"" supertip=""选择送审版本和返稿文件，生成 Word 修订合并稿，可选择将原始返稿保存为独立分支。"" />
-    <button id=""WordGitCompare"" label=""&#x202F;对&#x2060;比&#x2060;版&#x2060;本&#x202F;"" size=""large"" imageMso=""ReviewCompareMenu"" onAction=""OnCompare"" supertip=""选一版与当前稿对比，或按 Ctrl 选两版对比。"" />
-    <button id=""WordGitRevisions"" label=""&#x202F;修&#x2060;订&#x2060;窗&#x2060;口&#x202F;"" size=""large"" imageMso=""ReviewAcceptChange"" onAction=""OnRevisions"" supertip=""在 Word 右侧查看批注，接受或拒绝修订。"" />
-  </group>
   <group id=""WordGitRemote"" label=""远程协作"">
     <button id=""WordGitLinkRemote"" label=""&#x202F;关&#x2060;联&#x2060;仓&#x2060;库&#x202F;"" size=""large"" imageMso=""HyperlinkInsert"" onAction=""OnLinkRemote"" supertip=""为当前稿件关联一个 GitHub 仓库并获取远程历史。"" />
-    <button id=""WordGitCloneRemote"" label=""&#x202F;克&#x2060;隆&#x2060;稿&#x2060;件&#x202F;"" size=""large"" imageMso=""FileOpen"" onAction=""OnCloneRemote"" supertip=""从已有 WordGit 仓库下载历史，还原为新的本地稿件。"" />
+    <button id=""WordGitCloneRemote"" label=""&#x202F;克&#x2060;隆&#x202F;"" size=""large"" imageMso=""FileOpen"" onAction=""OnCloneRemote"" supertip=""从已有 WordGit 仓库下载历史，还原为新的本地稿件。"" />
     <button id=""WordGitFetchRemote"" label=""&#x202F;获&#x2060;取&#x202F;"" size=""large"" imageMso=""Refresh"" onAction=""OnFetchRemote"" supertip=""下载远程提交和分支，不改动当前文档。"" />
     <button id=""WordGitPullRemote"" label=""&#x202F;拉&#x2060;取&#x202F;"" size=""large"" imageMso=""FileOpen"" onAction=""OnPullRemote"" supertip=""获取后更新当前稿；双方有修改时生成 Word 修订合并稿。"" />
     <button id=""WordGitPushRemote"" label=""&#x202F;推&#x2060;送&#x202F;"" size=""large"" imageMso=""FileSave"" onAction=""OnPushRemote"" supertip=""推送当前分支已经提交的版本。服务器拒绝非快进更新时请先拉取。"" />
   </group>
-  <group id=""WordGitRetrieve"" label=""历史版本"">
-    <button id=""WordGitExport"" label=""&#x202F;另&#x2060;存&#x2060;历&#x2060;史&#x202F;"" size=""large"" imageMso=""FileSaveAs"" onAction=""OnExport"" supertip=""将所选版本另存为新的 Word 文档。"" />
-    <button id=""WordGitRestore"" label=""&#x202F;版&#x2060;本&#x2060;回&#x2060;退&#x202F;"" size=""large"" imageMso=""Undo"" onAction=""OnRestore"" supertip=""将历史版本恢复为当前稿，并记录一次新提交。"" />
-  </group>
-  <group id=""WordGitInformation"" label=""关于与更新"">
+  <group id=""WordGitInformation"" label=""关于"">
     <button id=""WordGitDataDirectory"" label=""&#x202F;数&#x2060;据&#x2060;目&#x2060;录&#x202F;"" size=""large"" imageMso=""FileOpen"" onAction=""OnDataDirectory"" supertip=""查看或更改提交历史的存放目录。"" />
-    <button id=""WordGitAbout"" label=""&#x202F;WordGit&#x00A0;{WordGitVersion}&#x202F;"" size=""large"" imageMso=""FileProperties"" onAction=""OnAbout"" supertip=""查看版本、作者和项目链接，或在关于窗口中检查更新。"" />
+    <button id=""WordGitAbout"" label=""&#x202F;WordGit&#x202F;"" size=""large"" imageMso=""FileProperties"" onAction=""OnAbout"" supertip=""查看版本、作者和项目链接，或在关于窗口中检查更新。"" />
   </group>
-</tab></tabs></ribbon></customUI>"
-                .Replace("{WordGitVersion}", AppInfo.DisplayVersion);
+</tab></tabs></ribbon></customUI>";
             return nativeIcons ? markup : RibbonIcons.ForWps(markup);
         }
 
@@ -991,7 +990,7 @@ namespace WordGit
             if (status.Remote == null || status.Remote.Url == null) throw new InvalidOperationException("请先点击「关联仓库」。");
             var branch = status.Branch;
             var head = status.Head;
-            if (operation != SyncOperation.Fetch && head == null) throw new InvalidOperationException("请先提交当前稿，或使用「克隆稿件」。");
+            if (operation != SyncOperation.Fetch && head == null) throw new InvalidOperationException("请先提交当前稿，或使用「克隆」。");
             var title = operation == SyncOperation.Push ? "推送当前分支" : operation == SyncOperation.Pull ? "拉取远程版本" : "获取远程历史";
             var id = NewOperation();
             var client = Kernel;

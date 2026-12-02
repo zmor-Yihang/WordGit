@@ -24,7 +24,7 @@ namespace WordGit
     internal sealed class TaskPanes : IDisposable
     {
         private const int DockRight = 2;
-        private const int DockPositionNoChange = 3; // msoCTPDockPositionRestrictNoChange
+        private const int DockPositionNoChange = 1; // msoCTPDockPositionRestrictNoChange
         private readonly ICTPFactory factory;
         private readonly Dictionary<Tuple<int, PaneKind>, Pane> panes = new Dictionary<Tuple<int, PaneKind>, Pane>();
 
@@ -53,7 +53,12 @@ namespace WordGit
                     catch (COMException) { }
                     var control = (HistoryPane)native.ContentControl;
                     native.DockPosition = DockRight;
-                    if (kind == PaneKind.Review) native.DockPositionRestrict = DockPositionNoChange;
+                    if (kind == PaneKind.Review)
+                    {
+                        // Locking the dock is optional; some hosts reject the restriction.
+                        try { native.DockPositionRestrict = DockPositionNoChange; }
+                        catch (COMException error) { AppPaths.LogError("review pane dock restriction: " + error); }
+                    }
                     native.Width = 420;
                     pane = new Pane { Native = native, Control = control };
                     control.SetKind(kind);
