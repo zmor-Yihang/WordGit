@@ -503,7 +503,7 @@ impl Context {
         fsutil::write_durable(&record, &data)
     }
 
-    /// Match a recorded file identity for a move, or the embedded ID for a move or independent copy.
+    /// Match a move by file identity, or by embedded ID if the original path is gone.
     pub fn relink_auto(&self, request: &DocumentRequest) -> Result<Value> {
         #[cfg(windows)]
         {
@@ -531,13 +531,10 @@ impl Context {
                 let expected = history::repository_for(&record.document, &self.paths.repositories());
                 if !record.document.is_absolute() || entry.file_name() != expected.with_extension("json").file_name().unwrap() ||
                     !expected.join("HEAD").is_file() { continue }
-                let missing = path_is_missing(&record.document);
-                let same_file = identity.as_deref() == Some(record.identity.as_str());
-                if same_file && missing {
+                if !path_is_missing(&record.document) { continue }
+                if identity.as_deref() == Some(record.identity.as_str()) {
                     physical.push(record);
-                } else if document_id.is_some() && record.document_id.as_deref() == document_id && !same_file {
-                    // Never assign a new ID through a hard link to the original file.
-                    if fsutil::windows_file_identity(&record.document).as_ref().is_some_and(|old| Some(old) == identity.as_ref()) { continue }
+                } else if document_id.is_some() && record.document_id.as_deref() == document_id {
                     embedded.push(record);
                 }
             }
@@ -546,15 +543,13 @@ impl Context {
                 0 if embedded.len() == 1 => (embedded.pop().unwrap(), false),
                 _ => return Ok(json!({ "linked": false })),
             };
-            let moved = path_is_missing(&record.document);
-            if moved_by_identity && !moved { return Ok(json!({ "linked": false })) }
-            let new_id = if moved { record.document_id } else { Some(wordgit_core::random_hex(16)) };
+            let new_id = record.document_id;
             let relink = RelinkRequest { document: request.document.clone(), previous_document: record.document, expected_head: None, expected_branch: None };
             let (current, source) = self.relink_repositories(&relink)?;
             // When only the document ID proves a relationship, a copy followed by deletion is indistinguishable
             // from a cross-volume move. Detach the remote in both cases to avoid pushing to the original.
             self.copy_relinked_history(&current, &source, &relink, true, !moved_by_identity, || {
-                if (moved && !path_is_missing(&relink.previous_document)) ||
+                if !path_is_missing(&relink.previous_document) ||
                     (identity.is_some() && fsutil::windows_file_identity(&current.path) != identity) {
                     return Err(Error::invalid("稿件路径或文件身份已变化，未自动关联历史。"));
                 }
@@ -562,10 +557,10 @@ impl Context {
             })?;
             if let Err(error) = self.store_file_identity(&current, new_id.clone()) {
                 self.paths.log_error(&format!("record linked document identity: {error}"));
-            } else if moved {
+            } else {
                 fsutil::try_remove(&self.record_path(&source));
             }
-            Ok(json!({ "linked": true, "documentId": new_id, "copied": !moved }))
+            Ok(json!({ "linked": true, "documentId": new_id, "copied": false }))
         }
         #[cfg(not(windows))]
         {

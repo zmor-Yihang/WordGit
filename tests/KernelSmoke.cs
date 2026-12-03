@@ -26,7 +26,7 @@ namespace WordGit
                 application.DisplayAlerts = 0;
                 Console.WriteLine("Testing Word " + application.Version);
                 client = TestKernel.Start();
-                VerifyIndependentCopy(application, client, folder);
+                VerifyHistoryAfterFileOperations(application, client, folder);
                 VerifyDocumentFlows(application, new WordDocuments(application), client, folder);
                 VerifyReturnedDrafts(application, new WordDocuments(application), client, folder);
                 Console.WriteLine("PASS: 提交、预览、恢复与分支合并都通过 Rust 内核完成。");
@@ -63,10 +63,11 @@ namespace WordGit
             }
         }
 
-        private static void VerifyIndependentCopy(dynamic application, ServiceClient client, string folder)
+        private static void VerifyHistoryAfterFileOperations(dynamic application, ServiceClient client, string folder)
         {
             var original = Path.Combine(folder, "历史原稿.docx");
             var copy = Path.Combine(folder, "独立副本.docx");
+            var savedAs = Path.Combine(folder, "另存副本.docx");
             dynamic document = application.Documents.Add();
             document.Content.Text = "原稿历史。";
             document.SaveAs2(FileName: original, FileFormat: 16, AddToRecentFiles: false);
@@ -75,21 +76,51 @@ namespace WordGit
             WordDocuments.SaveDocument((object)document);
             var committed = client.Call("commit", ServiceClient.Args("document", original, "message", "原稿", "documentId", id));
             var head = Json.String(committed, "commit");
-            document.SaveAs2(FileName: copy, FileFormat: 16, AddToRecentFiles: false);
+            Require(head != null, "原稿应有提交历史");
+            const string inheritedBranch = "原稿分支";
+            client.Call("branch/create", ServiceClient.Args("document", original, "name", inheritedBranch));
+            document.SaveAs2(FileName: savedAs, FileFormat: 16, AddToRecentFiles: false);
             document.Close(0);
-            document = application.Documents.Open(copy);
-            Require(WordDocuments.ReadManuscriptId((object)document) == id, "另存并重新打开后应保留稿件 ID");
-            var inherited = client.Call("history/relink/auto", ServiceClient.Args("document", copy, "documentId", id));
-            var copyId = Json.String(inherited, "documentId");
-            Require(Json.Bool(inherited, "linked") && copyId != null && copyId != id, "副本应继承历史并分配独立 ID");
-            Require(client.Status(copy).Head == head, "副本应继承源提交");
-            document.Content.InsertAfter("副本修改。");
-            Require(WordDocuments.SetManuscriptIdForCommit((object)document, copyId) == copyId, "副本应能写入新 ID");
-            WordDocuments.SaveDocument((object)document);
-            var separate = client.Call("commit", ServiceClient.Args("document", copy, "message", "副本", "documentId", copyId));
-            Require(Json.String(separate, "commit") != head && client.Status(original).Head == head, "提交副本不能改变源历史");
-            document.Close(0);
-            Console.WriteLine("PASS: Word 自定义属性、另存为及独立提交历史。");
+            File.Copy(original, copy);
+
+            foreach (var duplicate in new[] { copy, savedAs })
+            {
+                document = application.Documents.Open(duplicate);
+                var embeddedId = WordDocuments.ReadManuscriptId((object)document);
+                Require(embeddedId == id, "复制或另存的稿件应携带原稿 ID");
+                var result = client.Call("history/relink/auto", ServiceClient.Args("document", duplicate, "documentId", embeddedId));
+                var status = client.Status(duplicate);
+                Require(!Json.Bool(result, "linked") && status.Head == null && !status.Branches.Contains(inheritedBranch),
+                    "原稿仍在时，复制或另存不应继承历史和分支");
+                var copyId = WordDocuments.SetManuscriptIdForCommit((object)document, status.DocumentId);
+                Require(copyId != null && copyId != id, "副本首次提交应使用独立 ID");
+                WordDocuments.SaveDocument((object)document);
+                var separate = client.Call("commit", ServiceClient.Args("document", duplicate, "message", "副本", "documentId", copyId));
+                var copyHead = Json.String(separate, "commit");
+                var copyHistory = client.Status(duplicate);
+                Require(copyHead != null && copyHead != head && copyHistory.Head == copyHead && copyHistory.History.Count == 1 && client.Status(original).Head == head,
+                    "副本应从独立历史开始，且不影响原稿");
+                document.Close(0);
+            }
+
+            var renamed = Path.Combine(folder, "重命名.docx");
+            var destination = Directory.CreateDirectory(Path.Combine(folder, "移动目标")).FullName;
+            var moved = Path.Combine(destination, Path.GetFileName(renamed));
+            File.Move(original, renamed);
+            var renameResult = client.Call("history/relink/auto", ServiceClient.Args("document", renamed));
+            Require(Json.Bool(renameResult, "linked") && client.Status(renamed).Head == head && client.Status(renamed).Branches.Contains(inheritedBranch),
+                "重命名应凭文件身份接回历史和分支");
+            File.Move(renamed, moved);
+            var moveResult = client.Call("history/relink/auto", ServiceClient.Args("document", moved));
+            Require(Json.Bool(moveResult, "linked") && client.Status(moved).Head == head, "移动应凭文件身份接回历史");
+
+            // Emulate a cross-volume move: the old path is gone and the physical identity changes.
+            var movedById = Path.Combine(destination, "跨卷移动模拟.docx");
+            File.Copy(moved, movedById);
+            File.Delete(moved);
+            var fallback = client.Call("history/relink/auto", ServiceClient.Args("document", movedById, "documentId", id));
+            Require(Json.Bool(fallback, "linked") && client.Status(movedById).Head == head, "旧路径已消失时应能凭稿件 ID 接回历史");
+            Console.WriteLine("PASS: 复制和另存建立独立历史，重命名和移动可接回 Git 树。");
         }
 
         private static void VerifyDocumentFlows(dynamic application, WordDocuments word, ServiceClient client, string folder)
