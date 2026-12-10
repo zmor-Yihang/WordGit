@@ -48,7 +48,6 @@ namespace WordGit
         private readonly Button finishMerge = DialogLayout.Button("完成合并");
         private readonly Button importReview = DialogLayout.Button("返稿合并");
         private readonly ContextMenuStrip graphMenu = new ContextMenuStrip();
-        private readonly Button relinkHistory = DialogLayout.Button("关联已有历史");
         private readonly ToolStripMenuItem preview = new ToolStripMenuItem("预览");
         private readonly ToolStripMenuItem compare = new ToolStripMenuItem("对比当前稿");
         private readonly ToolTip hints = new ToolTip();
@@ -165,7 +164,7 @@ namespace WordGit
             hints.SetToolTip(acceptRevision, "接受选中的修订，并定位下一条。");
             hints.SetToolTip(rejectRevision, "拒绝选中的修订，并定位下一条。");
             content.Controls.Add(commentLayout);
-            historyLayout = DialogLayout.Stack(7);
+            historyLayout = DialogLayout.Stack(6);
             var layout = historyLayout;
             layout.Padding = new Padding(10, 4, 10, 8);
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -259,11 +258,6 @@ namespace WordGit
             layout.Resize += (sender, args) => FitStatusWidth();
             layout.Controls.Add(status, 0, 5);
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            layout.Controls.Add(relinkHistory, 0, 6);
-            relinkHistory.Click += (sender, args) =>
-            {
-                if (openVersion != null) openVersion(DocumentPath, HistoryAction.RelinkHistory, null, null);
-            };
             SetKind(PaneKind.History);
             Controls.Add(loadingFrame);
             loadingFrame.BringToFront();
@@ -919,8 +913,6 @@ namespace WordGit
 
         private void ShowSelection()
         {
-            relinkHistory.Visible = !loading && !graphLoading && graphError == null && data != null && data.Head == null &&
-                revisions.Count == 0 && String.Equals(data.DocumentPath, data.HistoryPath, StringComparison.OrdinalIgnoreCase);
             var count = Selected().Length;
             preview.Enabled = !loading && !graphLoading && count == 1;
             compare.Enabled = !loading && !graphLoading && (count == 1 || count == 2);

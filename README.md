@@ -90,9 +90,9 @@ WordGit 为 Word 和 WPS 文字的 `.docx` 稿件提供 Git 版本管理。你�
 
 | 平台 | 安装包 | 安装入口 |
 | --- | --- | --- |
-| Windows 10 / 11 x64 | `WordGit-0.16.0-Setup.exe` 或 `WordGit-0.16.0-windows.zip` | 图形安装程序或 [WPS 独立安装](docs/WPS.md#安装windows) |
-| Linux x86_64 | `WordGit-0.16.0-linux-x86_64.tar.gz` | 解压后运行 `./install.sh`，详见 [Linux WPS 安装](docs/WPS.md#安装linux) |
-| macOS 12+（Apple Silicon / Intel） | `WordGit-0.16.0-macos-universal.tar.gz` | 适用于 WPS 文字。解压后双击 `Install.command` 或运行 `./install.sh`，详见 [macOS 安装说明](docs/MACOS.md) |
+| Windows 10 / 11 x64 | `WordGit-0.17.2-Setup.exe` 或 `WordGit-0.17.2-windows.zip` | 图形安装程序或 [WPS 独立安装](docs/WPS.md#安装windows) |
+| Linux x86_64 | `WordGit-0.17.2-linux-x86_64.tar.gz` | 解压后运行 `./install.sh`，详见 [Linux WPS 安装](docs/WPS.md#安装linux) |
+| macOS 12+（Apple Silicon / Intel） | `WordGit-0.17.2-macos-universal.tar.gz` | 适用于 WPS 文字。解压后双击 `Install.command` 或运行 `./install.sh`，详见 [macOS 安装说明](docs/MACOS.md) |
 
 ### Windows 安装要求
 
@@ -111,7 +111,7 @@ WordGit 为 Word 和 WPS 文字的 `.docx` 稿件提供 Git 版本管理。你�
 4. 阅读 [插件使用免责声明](docs/INSTALL-DISCLAIMER.md)。同意后勾选 **我同意**，点击 **继续安装**。
 5. 重新打开 Word，进入顶部 **WordGit** 选项卡。选项卡缺失时可按文档排查。 [加载项排查](#没有看到-wordgit-选项卡时)
 
-ZIP 包的用法相同。完整解压 `WordGit-0.16.0-windows.zip`，运行其中的 `WordGit.Setup.exe`。也可以双击 `Install.cmd` 安装或用 `Check.cmd` 检查环境。
+ZIP 包的用法相同。完整解压 `WordGit-0.17.2-windows.zip`，运行其中的 `WordGit.Setup.exe`。也可以双击 `Install.cmd` 安装或用 `Check.cmd` 检查环境。
 
 安装作用于当前 Windows 用户。升级时直接运行新版安装程序，已有提交、分支和审阅稿继续保留。卸载可从 Windows“已安装的应用”或安装程序进入，历史数据也会保留。
 
@@ -255,7 +255,7 @@ WordGit/
 
 在 Word 或 WPS 的 **WordGit → 数据目录** 中可以更改存放位置。WordGit 会校验并迁移全部历史，Word 和 WPS 共用这项设置。正在使用的审阅稿和预览继续保存在 `sessions`。
 
-历史按稿件路径独立保存。在桌面版 Word 中提交后，稿件会携带随机 ID。移动、改名、复制或另存后，打开 Git树即可在唯一识别来源时继承历史；新路径的提交和分支不会影响源仓库。副本不继承远程关联。无法识别时，可点「关联已有历史」，输入旧路径并预览确认。详见[历史继承说明](docs/USAGE.md#移动改名或复制后继承历史)。
+历史按稿件路径独立保存。Windows 文件标识码确认是同一文件时，重命名或同盘移动后打开 Git树即可接回历史；复制或另存的文件不会自动继承。需要为副本复制历史时，可在“稿件维护”中主动选择“复制并关联历史”。详见[历史继承说明](docs/USAGE.md#移动或改名后继承历史)。
 
 切换分支、恢复旧版或拉取时，内核先把原稿备份到 `sessions` 中的临时文件，成功后立即删除。如果 Word 在替换途中退出，下次启动时内核会自动还原原稿或完成操作；无法自动处理时会提示备份位置，这类备份保留 30 天。后台提交、推送等操作尚未完成时关闭 Word，Word 会等待它们结束。
 

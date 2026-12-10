@@ -50,14 +50,16 @@ function New-TestDocument([string]$Path, [string]$Text) {
         '_rels/.rels' = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'
         'word/document.xml' = '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>' + $Text + '</w:t></w:r></w:p></w:body></w:document>'
     }
-    if (Test-Path -LiteralPath $Path) { Remove-Item -LiteralPath $Path }
-    $zip = [IO.Compression.ZipFile]::Open($Path, [IO.Compression.ZipArchiveMode]::Create)
+    # Rewrite an existing DOCX in place so repeated commits preserve its Windows file identity.
+    $stream = [IO.File]::Open($Path, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::Read)
+    try { $stream.SetLength(0); $zip = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create, $true) }
+    catch { $stream.Dispose(); throw }
     try {
         foreach ($name in $parts.Keys) {
             $writer = [IO.StreamWriter]::new($zip.CreateEntry($name).Open())
             try { $writer.Write($parts[$name]) } finally { $writer.Dispose() }
         }
-    } finally { $zip.Dispose() }
+    } finally { $zip.Dispose(); $stream.Dispose() }
 }
 
 function Start-TestService([string]$Kernel, [string]$Root) {

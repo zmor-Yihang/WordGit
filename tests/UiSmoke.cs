@@ -824,7 +824,7 @@ namespace WordGit
             if (tab.GetAttribute("label") != "WordGit")
                 throw new InvalidOperationException("Unexpected WordGit tab label");
             var groups = tab.ChildNodes.OfType<System.Xml.XmlElement>().Where(node => node.LocalName == "group").ToArray();
-            if (!groups.Select(group => group.GetAttribute("label")).SequenceEqual(new[] { "本地", "版本管理", "比较与审阅", "分支", "远程协作", "关于" }))
+            if (!groups.Select(group => group.GetAttribute("label")).SequenceEqual(new[] { "本地", "版本管理", "比较与审阅", "分支", "远程协作", "稿件维护", "关于" }))
                 throw new InvalidOperationException("Unexpected Ribbon group order");
             if (groups.Any(group => group.ChildNodes.OfType<System.Xml.XmlElement>().Any(node => node.GetAttribute("onAction") == "OnCompressHistory")))
                 throw new InvalidOperationException("Storage optimization is exposed as a primary Ribbon button");
@@ -841,7 +841,7 @@ namespace WordGit
                 if (label != "\u202F" + expected + "\u202F")
                     throw new InvalidOperationException("Ribbon label may wrap or lacks spacing: " + caption(button));
             }
-            if (buttons.Length != 19 || callbacks.Distinct().Count() != 19 || !callbacks.Contains("OnDeleteBranch") ||
+            if (buttons.Length != 22 || callbacks.Distinct().Count() != 22 || !callbacks.Contains("OnDeleteBranch") ||
                 !buttons.Any(button => button.GetAttribute("id") == "WordGitRevisions" && caption(button) == "修订窗口" &&
                     button.GetAttribute("onAction") == "OnRevisions" && ((System.Xml.XmlElement)button.ParentNode).GetAttribute("id") == "WordGitReview") ||
                 callbacks.Contains("OnMergeReview") ||
@@ -852,7 +852,7 @@ namespace WordGit
                 !buttons.Any(button => button.GetAttribute("onAction") == "OnDataDirectory" &&
                     caption(button) == "数据目录") ||
                 new[] { "OnLinkRemote", "OnCloneRemote", "OnFetchRemote", "OnPullRemote", "OnPushRemote" }.Any(action => !callbacks.Contains(action)) ||
-                callbacks.Contains("OnCompressHistory") || ribbon.GetElementsByTagName("menu").Cast<System.Xml.XmlElement>().Any(menu => menu.GetAttribute("id") == "WordGitMaintenance") ||
+                callbacks.Contains("OnCompressHistory") || !new[] { "OnCleanupDeleted", "OnRelinkHistory", "OnCopyWithHistory" }.All(callbacks.Contains) ||
                 buttons.Any(button => String.IsNullOrEmpty(button.GetAttribute("imageMso")) == String.IsNullOrEmpty(button.GetAttribute("getImage"))) ||
                 callbacks.Any(callback => typeof(IWordGitActions).GetMethod(callback) == null || typeof(Connect).GetMethod(callback) == null))
                 throw new InvalidOperationException("Missing Ribbon button, icon, or COM callback");

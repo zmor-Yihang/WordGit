@@ -5,7 +5,10 @@
 //! random token on every call except `ping`. The token lives in `service.json`, readable only by
 //! the user; the add-in reads it through WPS's file API, which ordinary web pages do not have.
 
-use crate::{data_directory, ops::{self, Context}};
+use crate::{
+    data_directory,
+    ops::{self, Context},
+};
 use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
@@ -37,7 +40,10 @@ struct RunningContext {
 
 impl RunningContext {
     fn new(ctx: Arc<Context>) -> Self {
-        Self { worker: Some(ctx.maintenance.spawn()), ctx }
+        Self {
+            worker: Some(ctx.maintenance.spawn()),
+            ctx,
+        }
     }
 
     fn stop_worker(&mut self) {
@@ -57,27 +63,50 @@ impl Drop for RunningContext {
 
 impl AppState {
     pub fn new(ctx: Arc<Context>, token: String, port: u16) -> Self {
-        Self { running: Arc::new(RwLock::new(RunningContext::new(ctx))), token, port }
+        Self {
+            running: Arc::new(RwLock::new(RunningContext::new(ctx))),
+            token,
+            port,
+        }
     }
 
     fn read(&self) -> wordgit_core::Result<RwLockReadGuard<'_, RunningContext>> {
-        self.running.try_read().map_err(|_| Error::invalid("正在迁移 WordGit 历史，请稍后重试。"))
+        self.running
+            .try_read()
+            .map_err(|_| Error::invalid("正在迁移 WordGit 历史，请稍后重试。"))
     }
 
     fn change_data_directory(&self, directory: PathBuf) -> wordgit_core::Result<Value> {
-        let mut running = self.running.try_write().map_err(|_| Error::invalid("WordGit 正在处理文档，请完成当前操作后再迁移。"))?;
+        let mut running = self
+            .running
+            .try_write()
+            .map_err(|_| Error::invalid("WordGit 正在处理文档，请完成当前操作后再迁移。"))?;
         if running.ctx.has_pending_replacement() {
-            return Err(Error::invalid("有正在进行的恢复、切换或合并，请完成后再迁移。"));
+            return Err(Error::invalid(
+                "有正在进行的恢复、切换或合并，请完成后再迁移。",
+            ));
         }
         running.stop_worker();
         let previous = &running.ctx;
         let result = data_directory::migrate(&previous.paths, &directory);
-        let paths = result.as_ref().map(|done| done.paths.clone()).unwrap_or_else(|_| previous.paths.clone());
+        let paths = result
+            .as_ref()
+            .map(|done| done.paths.clone())
+            .unwrap_or_else(|_| previous.paths.clone());
         let ctx = crate::make_context(paths, previous.git.clone());
         let notices = previous.take_notices();
-        ctx.add_notices(notices["notices"].as_array().into_iter().flatten().filter_map(|entry| entry.as_str().map(str::to_owned)).collect());
+        ctx.add_notices(
+            notices["notices"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|entry| entry.as_str().map(str::to_owned))
+                .collect(),
+        );
         *running = RunningContext::new(ctx);
-        result.map(|done| json!({ "dataDirectory": done.paths.data_directory(), "message": done.message }))
+        result.map(
+            |done| json!({ "dataDirectory": done.paths.data_directory(), "message": done.message }),
+        )
     }
 }
 
@@ -94,7 +123,11 @@ fn error_response(error: &Error) -> Response {
         Error::Cancelled => StatusCode::CONFLICT,
         Error::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
     };
-    (status, Json(json!({ "error": error.to_string(), "kind": error.kind() }))).into_response()
+    (
+        status,
+        Json(json!({ "error": error.to_string(), "kind": error.kind() })),
+    )
+        .into_response()
 }
 
 /// Runs a blocking operation off the async runtime.
@@ -106,7 +139,10 @@ where
     let request: T = match serde_json::from_value(body) {
         Ok(request) => request,
         Err(error) => {
-            return (StatusCode::BAD_REQUEST, Json(json!({ "error": format!("请求格式错误：{error}"), "kind": "request" })))
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": format!("请求格式错误：{error}"), "kind": "request" })),
+            )
                 .into_response()
         }
     };
@@ -124,7 +160,10 @@ where
             result
         };
         if exclusive {
-            let running = state.running.try_write().map_err(|_| Error::invalid("WordGit 正在处理文档，请稍后重试。"))?;
+            let running = state
+                .running
+                .try_write()
+                .map_err(|_| Error::invalid("WordGit 正在处理文档，请稍后重试。"))?;
             execute(&running.ctx)
         } else {
             execute(&state.read()?.ctx)
@@ -142,9 +181,11 @@ macro_rules! route {
     ($router:ident, $path:literal, $method:path) => {
         $router = $router.route(
             $path,
-            post(|State(state): State<AppState>, Json(body): Json<Value>| async move {
-                blocking(state, body, false, |ctx, request| $method(ctx, &request)).await
-            }),
+            post(
+                |State(state): State<AppState>, Json(body): Json<Value>| async move {
+                    blocking(state, body, false, |ctx, request| $method(ctx, &request)).await
+                },
+            ),
         );
     };
 }
@@ -155,47 +196,91 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/v1/info",
             post(|State(state): State<AppState>| async move {
-                match state.read() { Ok(running) => Json(running.ctx.ping()).into_response(), Err(error) => error_response(&error) }
+                match state.read() {
+                    Ok(running) => Json(running.ctx.ping()).into_response(),
+                    Err(error) => error_response(&error),
+                }
             }),
         )
         .route(
             "/api/v1/notices",
             post(|State(state): State<AppState>| async move {
-                match state.read() { Ok(running) => Json(running.ctx.take_notices()).into_response(), Err(error) => error_response(&error) }
+                match state.read() {
+                    Ok(running) => Json(running.ctx.take_notices()).into_response(),
+                    Err(error) => error_response(&error),
+                }
             }),
         )
         .route(
             "/api/v1/cancel",
-            post(|State(state): State<AppState>, Json(body): Json<ops::CancelRequest>| async move {
-                match state.read() { Ok(running) => Json(running.ctx.cancel(&body)).into_response(), Err(error) => error_response(&error) }
-            }),
+            post(
+                |State(state): State<AppState>, Json(body): Json<ops::CancelRequest>| async move {
+                    match state.read() {
+                        Ok(running) => Json(running.ctx.cancel(&body)).into_response(),
+                        Err(error) => error_response(&error),
+                    }
+                },
+            ),
         )
         .route(
             "/api/v1/plan/cancel",
-            post(|State(state): State<AppState>, Json(body): Json<ops::PlanRequest>| async move {
-                match state.read() { Ok(running) => Json(running.ctx.cancel_plan(&body)).into_response(), Err(error) => error_response(&error) }
-            }),
+            post(
+                |State(state): State<AppState>, Json(body): Json<ops::PlanRequest>| async move {
+                    match state.read() {
+                        Ok(running) => Json(running.ctx.cancel_plan(&body)).into_response(),
+                        Err(error) => error_response(&error),
+                    }
+                },
+            ),
         )
         .route(
             "/api/v1/settings/data-directory",
-            post(|State(state): State<AppState>, Json(body): Json<DataDirectoryRequest>| async move {
-                match tokio::task::spawn_blocking(move || state.change_data_directory(body.directory)).await {
-                    Ok(Ok(value)) => Json(value).into_response(),
-                    Ok(Err(error)) => error_response(&error),
-                    Err(_) => error_response(&Error::invalid("数据目录迁移中断。请重新打开设置检查当前目录。")),
-                }
-            }),
+            post(
+                |State(state): State<AppState>, Json(body): Json<DataDirectoryRequest>| async move {
+                    match tokio::task::spawn_blocking(move || {
+                        state.change_data_directory(body.directory)
+                    })
+                    .await
+                    {
+                        Ok(Ok(value)) => Json(value).into_response(),
+                        Ok(Err(error)) => error_response(&error),
+                        Err(_) => error_response(&Error::invalid(
+                            "数据目录迁移中断。请重新打开设置检查当前目录。",
+                        )),
+                    }
+                },
+            ),
         );
     route!(api, "/api/v1/status", Context::status);
     route!(api, "/api/v1/history", Context::history);
-    route!(api, "/api/v1/history/relink/preview", Context::relink_preview);
+    route!(
+        api,
+        "/api/v1/history/cleanup-deleted",
+        Context::cleanup_deleted
+    );
+    route!(
+        api,
+        "/api/v1/history/relink/preview",
+        Context::relink_preview
+    );
+    route!(api, "/api/v1/history/copy", Context::copy_history);
     api = api
-        .route("/api/v1/history/relink/apply", post(|State(state): State<AppState>, Json(body): Json<Value>| async move {
-            blocking(state, body, true, |ctx, request| ctx.relink_apply(&request)).await
-        }))
-        .route("/api/v1/history/relink/auto", post(|State(state): State<AppState>, Json(body): Json<Value>| async move {
-            blocking(state, body, true, |ctx, request| ctx.relink_auto(&request)).await
-        }));
+        .route(
+            "/api/v1/history/relink/apply",
+            post(
+                |State(state): State<AppState>, Json(body): Json<Value>| async move {
+                    blocking(state, body, true, |ctx, request| ctx.relink_apply(&request)).await
+                },
+            ),
+        )
+        .route(
+            "/api/v1/history/relink/auto",
+            post(
+                |State(state): State<AppState>, Json(body): Json<Value>| async move {
+                    blocking(state, body, true, |ctx, request| ctx.relink_auto(&request)).await
+                },
+            ),
+        );
     route!(api, "/api/v1/commit", Context::commit);
     route!(api, "/api/v1/branch/create", Context::create_branch);
     route!(api, "/api/v1/branch/deletable", Context::deletable_branches);
@@ -205,7 +290,11 @@ pub fn router(state: AppState) -> Router {
     route!(api, "/api/v1/version/export", Context::export);
     route!(api, "/api/v1/version/compare", Context::compare_files);
     route!(api, "/api/v1/version/restore", Context::restore_prepare);
-    route!(api, "/api/v1/merge/collaboration", Context::collaboration_plan);
+    route!(
+        api,
+        "/api/v1/merge/collaboration",
+        Context::collaboration_plan
+    );
     route!(api, "/api/v1/merge/branch", Context::merge_branch_plan);
     route!(api, "/api/v1/merge/context", Context::merge_context);
     route!(api, "/api/v1/merge/versions", Context::merge_versions_plan);
@@ -218,11 +307,14 @@ pub fn router(state: AppState) -> Router {
     route!(api, "/api/v1/remote/push", Context::remote_push);
     route!(api, "/api/v1/remote/pull", Context::remote_pull);
     route!(api, "/api/v1/remote/clone", Context::remote_clone);
-    api.layer(middleware::from_fn_with_state(state.clone(), guard)).with_state(state)
+    api.layer(middleware::from_fn_with_state(state.clone(), guard))
+        .with_state(state)
 }
 
 async fn ping() -> Json<Value> {
-    Json(json!({ "ok": true, "service": "wordgit", "version": env!("CARGO_PKG_VERSION"), "api": 1 }))
+    Json(
+        json!({ "ok": true, "service": "wordgit", "version": env!("CARGO_PKG_VERSION"), "api": 1 }),
+    )
 }
 
 /// The add-in's pages load from `file://`; Chromium reports their origin as `file://` or `null`.
@@ -234,20 +326,43 @@ fn cors(headers: &mut HeaderMap, origin: Option<&HeaderValue>) {
     if let Some(origin) = origin {
         headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin.clone());
         headers.insert(header::VARY, HeaderValue::from_static("Origin"));
-        headers.insert(header::ACCESS_CONTROL_ALLOW_METHODS, HeaderValue::from_static("GET, POST, OPTIONS"));
-        headers.insert(header::ACCESS_CONTROL_ALLOW_HEADERS, HeaderValue::from_static("Content-Type, X-WordGit-Token"));
-        headers.insert("access-control-allow-private-network", HeaderValue::from_static("true"));
-        headers.insert(header::ACCESS_CONTROL_MAX_AGE, HeaderValue::from_static("600"));
+        headers.insert(
+            header::ACCESS_CONTROL_ALLOW_METHODS,
+            HeaderValue::from_static("GET, POST, OPTIONS"),
+        );
+        headers.insert(
+            header::ACCESS_CONTROL_ALLOW_HEADERS,
+            HeaderValue::from_static("Content-Type, X-WordGit-Token"),
+        );
+        headers.insert(
+            "access-control-allow-private-network",
+            HeaderValue::from_static("true"),
+        );
+        headers.insert(
+            header::ACCESS_CONTROL_MAX_AGE,
+            HeaderValue::from_static("600"),
+        );
     }
 }
 
 fn refuse(status: StatusCode, message: &str) -> Response {
-    (status, Json(json!({ "error": message, "kind": "forbidden" }))).into_response()
+    (
+        status,
+        Json(json!({ "error": message, "kind": "forbidden" })),
+    )
+        .into_response()
 }
 
 async fn guard(State(state): State<AppState>, request: Request, next: Next) -> Response {
-    let host = request.headers().get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
-    let expected = [format!("127.0.0.1:{}", state.port), format!("localhost:{}", state.port)];
+    let host = request
+        .headers()
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or("");
+    let expected = [
+        format!("127.0.0.1:{}", state.port),
+        format!("localhost:{}", state.port),
+    ];
     if !expected.iter().any(|e| e.eq_ignore_ascii_case(host)) {
         return refuse(StatusCode::MISDIRECTED_REQUEST, "unexpected host");
     }
@@ -272,9 +387,14 @@ async fn guard(State(state): State<AppState>, request: Request, next: Next) -> R
     let mut response = if public || token_ok {
         next.run(request).await
     } else {
-        refuse(StatusCode::UNAUTHORIZED, "WordGit 服务口令不正确，请重新启动编辑器。")
+        refuse(
+            StatusCode::UNAUTHORIZED,
+            "WordGit 服务口令不正确，请重新启动编辑器。",
+        )
     };
-    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     cors(response.headers_mut(), origin.as_ref());
     response
 }
@@ -322,7 +442,8 @@ pub fn service_running(port: u16) -> bool {
         return false;
     };
     let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
-    let request = format!("GET /api/v1/ping HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
+    let request =
+        format!("GET /api/v1/ping HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
     if stream.write_all(request.as_bytes()).is_err() {
         return false;
     }

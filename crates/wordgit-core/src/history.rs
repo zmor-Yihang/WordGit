@@ -183,7 +183,7 @@ impl Repo {
         Ok(())
     }
 
-    pub(crate) fn ensure_repository(&self) -> Result<()> {
+    pub fn ensure_repository(&self) -> Result<()> {
         std::fs::create_dir_all(&self.root)?;
         if !self.exists() {
             self.run(None, None, &["init", "--bare", "--initial-branch=main", "--template="])?;

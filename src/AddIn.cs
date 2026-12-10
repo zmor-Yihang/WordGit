@@ -8,9 +8,9 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 [assembly: ComVisible(false)]
-[assembly: System.Reflection.AssemblyVersion("0.16.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.16.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("0.16.0")]
+[assembly: System.Reflection.AssemblyVersion("0.17.2.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.17.2.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("0.17.2")]
 [assembly: System.Reflection.AssemblyProduct("WordGit")]
 [assembly: System.Reflection.AssemblyTitle("WordGit Word 版本管理插件")]
 
@@ -59,6 +59,9 @@ namespace WordGit
         [DispId(20)] void OnPushRemote([MarshalAs(UnmanagedType.IDispatch)] object control);
         [DispId(21)] void OnDataDirectory([MarshalAs(UnmanagedType.IDispatch)] object control);
         [DispId(22)] void OnRevisions([MarshalAs(UnmanagedType.IDispatch)] object control);
+        [DispId(23)] void OnCleanupDeleted([MarshalAs(UnmanagedType.IDispatch)] object control);
+        [DispId(24)] void OnRelinkHistory([MarshalAs(UnmanagedType.IDispatch)] object control);
+        [DispId(25)] void OnCopyWithHistory([MarshalAs(UnmanagedType.IDispatch)] object control);
     }
 
     [ComVisible(true), Guid("C5707F76-F46F-4A11-800B-18E7D98377D3"), ProgId("WordGit.Connect")]
@@ -140,7 +143,7 @@ namespace WordGit
             updateRequest = source;
             try
             {
-                var result = await UpdateChecker.CheckAsync(AppInfo.DisplayVersion, UpdatePreferences.IncludeBeta, source.Token);
+                var result = await UpdateChecker.CheckAsync(AppInfo.DisplayVersion, false, source.Token);
                 if (!source.IsCancellationRequested && updateTimer != null && result.State == UpdateState.Available)
                 {
                     pendingUpdate = result;
@@ -240,6 +243,11 @@ namespace WordGit
     <button id=""WordGitPullRemote"" label=""&#x202F;拉&#x2060;取&#x202F;"" size=""large"" imageMso=""FileOpen"" onAction=""OnPullRemote"" supertip=""获取后更新当前稿；双方有修改时生成 Word 修订合并稿。"" />
     <button id=""WordGitPushRemote"" label=""&#x202F;推&#x2060;送&#x202F;"" size=""large"" imageMso=""FileSave"" onAction=""OnPushRemote"" supertip=""推送当前分支已经提交的版本。服务器拒绝非快进更新时请先拉取。"" />
   </group>
+  <group id=""WordGitMaintenance"" label=""稿件维护"">
+    <button id=""WordGitCleanupDeleted"" label=""&#x202F;清&#x2060;理&#x2060;已&#x2060;删&#x2060;除&#x2060;稿&#x2060;件&#x202F;"" size=""large"" imageMso=""Delete"" onAction=""OnCleanupDeleted"" supertip=""清理源文件已经删除且可以明确识别的历史仓库。"" />
+    <button id=""WordGitRelinkHistory"" label=""&#x202F;手&#x2060;动&#x2060;关&#x2060;联&#x2060;历&#x2060;史&#x202F;"" size=""large"" imageMso=""HyperlinkInsert"" onAction=""OnRelinkHistory"" supertip=""为改名或移动后的稿件手动选择原稿路径并关联历史。"" />
+    <button id=""WordGitCopyWithHistory"" label=""&#x202F;复&#x2060;制&#x2060;并&#x2060;关&#x2060;联&#x2060;历&#x2060;史&#x202F;"" size=""large"" imageMso=""Copy"" onAction=""OnCopyWithHistory"" supertip=""复制当前稿件并建立与源稿件独立的历史。"" />
+  </group>
   <group id=""WordGitInformation"" label=""关于"">
     <button id=""WordGitDataDirectory"" label=""&#x202F;数&#x2060;据&#x2060;目&#x2060;录&#x202F;"" size=""large"" imageMso=""FileOpen"" onAction=""OnDataDirectory"" supertip=""查看或更改提交历史的存放目录。"" />
     <button id=""WordGitAbout"" label=""&#x202F;WordGit&#x202F;"" size=""large"" imageMso=""FileProperties"" onAction=""OnAbout"" supertip=""查看版本、作者和项目链接，或在关于窗口中检查更新。"" />
@@ -284,6 +292,55 @@ namespace WordGit
             Guard(() => AboutDialog.ShowWindow(word.Owner, true));
         }
         public void OnDataDirectory(object control) { Guard(ShowDataDirectory); }
+        public void OnCleanupDeleted(object control) { Guard(CleanupDeleted); }
+        public void OnRelinkHistory(object control) { Guard(RelinkHistory); }
+        public void OnCopyWithHistory(object control) { Guard(CopyWithHistory); }
+
+        private void RelinkHistory()
+        {
+            var document = word.Current();
+            var path = WordDocuments.LocalPath(document);
+            using (var dialog = new RelinkHistoryDialog(path))
+            {
+                if (dialog.ShowDialog(DialogPlacement.Prepare(dialog, word.Owner)) != DialogResult.OK) return;
+                var request = dialog.ConfirmedRequest;
+                EnsureIdle(path);
+                RunInBackground(path, "关联已有历史", async token =>
+                    Json.String(await Task.Run(() => Kernel.Call("history/relink/apply", request)), "message"),
+                    false, () => RefreshPane(path));
+            }
+        }
+
+        private void CopyWithHistory()
+        {
+            var document = word.Current();
+            var path = WordDocuments.LocalPath(document);
+            using (var save = new SaveFileDialog { Filter = "Word 文档 (*.docx)|*.docx", FileName = Path.GetFileNameWithoutExtension(path) + " - 副本.docx",
+                Title = "复制文档并关联历史", OverwritePrompt = true })
+            {
+                if (save.ShowDialog(word.Owner) != DialogResult.OK) return;
+                var target = save.FileName;
+                if (!String.Equals(Path.GetExtension(target), ".docx", StringComparison.OrdinalIgnoreCase)) target += ".docx";
+                EnsureIdle(path);
+                RunInBackground(path, "复制并关联历史", async token =>
+                {
+                    var result = await Task.Run(() => Kernel.Call("history/copy", ServiceClient.Args("sourceDocument", path, "targetDocument", target)));
+                    word.Open(Json.String(result, "document") ?? target, false);
+                    return Json.String(result, "message");
+                }, false);
+            }
+        }
+
+        private void CleanupDeleted()
+        {
+            if (MessageBox.Show(word.Owner, "这会删除源文件已经不存在、且已被 WordGit 明确识别的历史仓库。\r\n\r\n没有可靠绑定记录的仓库会保留。是否继续？",
+                "WordGit · 清理已删除稿件", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
+            RunInBackground(AppPaths.Repositories, "清理已删除稿件", async token =>
+            {
+                var result = await Task.Run(() => Kernel.Call("history/cleanup-deleted", ServiceClient.Args()));
+                return Json.String(result, "message");
+            }, false, () => RefreshPane(VisiblePanePath()));
+        }
 
         private void ShowDataDirectory()
         {
@@ -360,6 +417,25 @@ namespace WordGit
                             RunInBackground(path, "关联已有历史", async token =>
                                 Json.String(await Task.Run(() => Kernel.Call("history/relink/apply", request)), "message"),
                                 false, () => panes.RefreshDocument(path));
+                        }
+                        return;
+                    }
+                    if (action == HistoryAction.CopyWithHistory)
+                    {
+                        using (var save = new SaveFileDialog { Filter = "Word 文档 (*.docx)|*.docx", FileName = Path.GetFileNameWithoutExtension(path) + " - 副本.docx",
+                            Title = "复制文档并关联历史", OverwritePrompt = true })
+                        {
+                            if (save.ShowDialog(word.Owner) != DialogResult.OK) return;
+                            var target = save.FileName;
+                            if (!String.Equals(Path.GetExtension(target), ".docx", StringComparison.OrdinalIgnoreCase)) target += ".docx";
+                            EnsureIdle(path);
+                            RunInBackground(path, "复制并关联历史", async token =>
+                            {
+                                var result = await Task.Run(() => Kernel.Call("history/copy", ServiceClient.Args(
+                                    "sourceDocument", path, "targetDocument", target)));
+                                word.Open(Json.String(result, "document") ?? target, false);
+                                return Json.String(result, "message");
+                            }, false);
                         }
                         return;
                     }

@@ -2,7 +2,7 @@
 
 ## 当前版本
 
-WordGit 0.16.0 增加稿件移动后的历史找回，以及复制和另存后的独立历史继承。GitHub Release 和插件更新窗口共用 `CHANGELOG.md` 中本版本的内容。
+WordGit 0.17.2 修复已删除文件在同一路径重建后错误继承旧历史的问题。GitHub Release 和插件更新窗口共用 `CHANGELOG.md` 中本版本的内容。
 
 0.12.0 把版本历史统一到 Rust 内核：
 

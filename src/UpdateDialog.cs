@@ -9,12 +9,6 @@ namespace WordGit
     internal static class UpdatePreferences
     {
         private const string Key = @"Software\WordGit\Updates";
-        internal static bool IncludeBeta
-        {
-            get { return Equals(Read("IncludeBeta", 0), 1); }
-            set { Write("IncludeBeta", value ? 1 : 0, RegistryValueKind.DWord); }
-        }
-
         private const string IgnoredVersion = "IgnoredVersion";
 
         internal static bool IsIgnored(ReleaseVersion version)
@@ -141,7 +135,7 @@ namespace WordGit
         {
             var version = ReleaseVersion.Parse(result.Version);
             if (result.State != UpdateState.Available || version == null) return;
-            if (!manual && (UpdatePreferences.IsIgnored(version) || (version.IsBeta && !UpdatePreferences.IncludeBeta))) return;
+            if (!manual && UpdatePreferences.IsIgnored(version)) return;
             var existing = Application.OpenForms.OfType<UpdateDialog>().FirstOrDefault(dialog => !dialog.IsDisposed);
             if (existing != null)
             {
