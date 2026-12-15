@@ -62,6 +62,8 @@ namespace WordGit
         [DispId(23)] void OnCleanupDeleted([MarshalAs(UnmanagedType.IDispatch)] object control);
         [DispId(24)] void OnRelinkHistory([MarshalAs(UnmanagedType.IDispatch)] object control);
         [DispId(25)] void OnCopyWithHistory([MarshalAs(UnmanagedType.IDispatch)] object control);
+        [DispId(26)] void OnRibbonLoad([MarshalAs(UnmanagedType.IDispatch)] object ribbon);
+        [DispId(27)] string GetTabLabel([MarshalAs(UnmanagedType.IDispatch)] object control);
     }
 
     [ComVisible(true), Guid("C5707F76-F46F-4A11-800B-18E7D98377D3"), ProgId("WordGit.Connect")]
@@ -172,6 +174,7 @@ namespace WordGit
 
         public void OnDisconnection(int mode, ref Array custom)
         {
+            StopBranchTimer();
             StopUpdateReminder();
             if (panes != null) panes.Dispose();
             panes = null;
@@ -187,6 +190,7 @@ namespace WordGit
         public void OnBeginShutdown(ref Array custom)
         {
             UiThread.EnsureContext();
+            StopBranchTimer();
             StopUpdateReminder();
             try { operations.WaitForCompletion(); }
             catch (Exception error) { AppPaths.LogError("shutdown wait: " + error); }
@@ -205,6 +209,79 @@ namespace WordGit
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
+        private readonly BranchStatusBar branchStatus = new BranchStatusBar();
+        private dynamic branchRibbon;
+        private System.Windows.Forms.Timer branchTimer;
+        private string branchPath, currentBranch;
+        private bool loadingBranch, branchDirty;
+
+        public void OnRibbonLoad(object ribbon)
+        {
+            branchRibbon = ribbon;
+            if (branchTimer != null) return;
+            branchTimer = new System.Windows.Forms.Timer { Interval = 600 };
+            branchTimer.Tick += CheckBranch;
+            branchTimer.Start();
+        }
+
+        public string GetTabLabel(object control)
+        {
+            return "WordGit";
+        }
+
+        private string ActiveBranchPath()
+        {
+            try { return application.Documents.Count == 0 ? null : WordDocuments.LocalPath((object)application.ActiveDocument); }
+            catch (Exception) { return null; } // Unsaved, non-local or closing document.
+        }
+
+        private void ShowBranch(string branch)
+        {
+            currentBranch = branch;
+            try { branchRibbon.InvalidateControl("WordGitTab"); }
+            catch (Exception) { branchDirty = true; }
+        }
+
+        private async void CheckBranch(object sender, EventArgs args)
+        {
+            var path = ActiveBranchPath();
+            if (path != branchPath)
+            {
+                branchPath = path;
+                branchDirty = true;
+                ShowBranch(null);
+            }
+            UiThread.EnsureContext();
+            if (word != null && !word.IsWpsHost)
+            {
+                try
+                {
+                    var owner = currentBranch == null ? null : word.Owner;
+                    branchStatus.Update(owner == null ? IntPtr.Zero : owner.Handle, currentBranch);
+                }
+                catch (COMException) { branchStatus.Dispose(); }
+            }
+            if (path == null || !branchDirty || loadingBranch || operations.Count != 0) return;
+            loadingBranch = true;
+            branchDirty = false;
+            try
+            {
+                var branch = await Task.Run(() => Json.String(Kernel.Call("branch/current", ServiceClient.Args("document", path)), "branch"));
+                if (branchTimer != null && !branchDirty && path == ActiveBranchPath()) ShowBranch(branch);
+            }
+            catch (Exception) { if (branchTimer != null) ShowBranch(null); }
+            finally { loadingBranch = false; }
+        }
+
+        private void StopBranchTimer()
+        {
+            branchStatus.Dispose();
+            if (branchTimer != null) branchTimer.Dispose();
+            branchTimer = null;
+            branchRibbon = null;
+            branchPath = currentBranch = null;
+        }
+
         public string GetCustomUI(string ribbonId)
         {
             return RibbonMarkup(word == null || !word.IsWpsHost);
@@ -214,8 +291,8 @@ namespace WordGit
         {
             // Word lays out the Ribbon. Join captions into a single unbreakable run,
             // with narrow no-break spaces at both edges for a little extra breathing room.
-            var markup = @"<customUI xmlns=""http://schemas.microsoft.com/office/2006/01/customui"">
-<ribbon><tabs><tab id=""WordGitTab"" label=""WordGit"">
+            var markup = @"<customUI xmlns=""http://schemas.microsoft.com/office/2006/01/customui"" onLoad=""OnRibbonLoad"">
+<ribbon><tabs><tab id=""WordGitTab"" getLabel=""GetTabLabel"">
   <group id=""WordGitVersions"" label=""本地"">
     <button id=""WordGitCommit"" label=""&#x202F;提&#x2060;交&#x2060;版&#x2060;本&#x202F;"" size=""large"" imageMso=""FileSave"" onAction=""OnCommit"" supertip=""保存当前文档并创建本地 Git 提交。"" />
     <button id=""WordGitHistory"" label=""&#x202F;G&#x2060;i&#x2060;t&#x2060;树&#x202F;"" size=""large"" imageMso=""ViewOutlineView"" onAction=""OnHistory"" supertip=""在 Word 右侧查看分支和提交记录，预览或对比历史版本。"" />
@@ -245,7 +322,7 @@ namespace WordGit
   </group>
   <group id=""WordGitMaintenance"" label=""稿件维护"">
     <button id=""WordGitCleanupDeleted"" label=""&#x202F;清&#x2060;理&#x2060;已&#x2060;删&#x2060;除&#x2060;稿&#x2060;件&#x202F;"" size=""large"" imageMso=""Delete"" onAction=""OnCleanupDeleted"" supertip=""清理源文件已经删除且可以明确识别的历史仓库。"" />
-    <button id=""WordGitRelinkHistory"" label=""&#x202F;手&#x2060;动&#x2060;关&#x2060;联&#x2060;历&#x2060;史&#x202F;"" size=""large"" imageMso=""HyperlinkInsert"" onAction=""OnRelinkHistory"" supertip=""为改名或移动后的稿件手动选择原稿路径并关联历史。"" />
+    <button id=""WordGitRelinkHistory"" label=""&#x202F;手&#x2060;动&#x2060;关&#x2060;联&#x2060;历&#x2060;史&#x202F;"" size=""large"" imageMso=""HyperlinkInsert"" onAction=""OnRelinkHistory"" supertip=""打开 WordGit 数据目录，手动选择要关联的历史仓库。"" />
     <button id=""WordGitCopyWithHistory"" label=""&#x202F;复&#x2060;制&#x2060;并&#x2060;关&#x2060;联&#x2060;历&#x2060;史&#x202F;"" size=""large"" imageMso=""Copy"" onAction=""OnCopyWithHistory"" supertip=""复制当前稿件并建立与源稿件独立的历史。"" />
   </group>
   <group id=""WordGitInformation"" label=""关于"">
@@ -288,6 +365,7 @@ namespace WordGit
         public void OnAbout(object control) { Guard(() => AboutDialog.ShowWindow(word.Owner, false)); }
         public void OnCheckUpdates(object control)
         {
+            StopBranchTimer();
             StopUpdateReminder();
             Guard(() => AboutDialog.ShowWindow(word.Owner, true));
         }
@@ -300,14 +378,42 @@ namespace WordGit
         {
             var document = word.Current();
             var path = WordDocuments.LocalPath(document);
-            using (var dialog = new RelinkHistoryDialog(path))
+            SelectHistoryRepository(path, () => RefreshPane(path));
+        }
+
+        private void SelectHistoryRepository(string document, Action refreshed)
+        {
+            var dataDirectory = Json.String(Kernel.Call("info", ServiceClient.Args()), "dataDirectory");
+            if (String.IsNullOrEmpty(dataDirectory)) throw new InvalidOperationException("请更新 WordGit 内核后再选择历史仓库。");
+            var repositories = Path.Combine(dataDirectory, "repositories");
+            if (!Directory.Exists(repositories)) throw new DirectoryNotFoundException("WordGit 历史目录不存在：" + repositories);
+            using (var picker = new OpenFileDialog
             {
-                if (dialog.ShowDialog(DialogPlacement.Prepare(dialog, word.Owner)) != DialogResult.OK) return;
-                var request = dialog.ConfirmedRequest;
-                EnsureIdle(path);
-                RunInBackground(path, "关联已有历史", async token =>
-                    Json.String(await Task.Run(() => Kernel.Call("history/relink/apply", request)), "message"),
-                    false, () => RefreshPane(path));
+                Title = "选择要关联的 WordGit 历史仓库",
+                Filter = "Git 仓库 HEAD|HEAD|所有文件|*.*",
+                InitialDirectory = repositories,
+                CheckFileExists = true,
+                Multiselect = false
+            })
+            {
+                if (picker.ShowDialog(word.Owner) != DialogResult.OK) return;
+                var selected = Path.GetFullPath(picker.FileName);
+                var root = Path.GetFullPath(repositories).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                if (!selected.StartsWith(root, StringComparison.OrdinalIgnoreCase) ||
+                    !String.Equals(Path.GetFileName(selected), "HEAD", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("请选择 repositories 目录中历史仓库文件夹里的 HEAD 文件。");
+                var repository = Directory.GetParent(Path.GetDirectoryName(selected));
+                if (repository == null || !repository.Name.EndsWith(".git", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("所选文件不属于有效的历史仓库。");
+                EnsureIdle(document);
+                using (var dialog = new RelinkRepositoryDialog(document, repository.FullName))
+                {
+                    if (dialog.ShowDialog(DialogPlacement.Prepare(dialog, word.Owner)) != DialogResult.OK) return;
+                    var request = dialog.ConfirmedRequest;
+                    RunInBackground(document, "关联已有历史", async token =>
+                        Json.String(await Task.Run(() => Kernel.Call("history/relink-repository/apply", request)), "message"),
+                        false, refreshed);
+                }
             }
         }
 
@@ -409,15 +515,7 @@ namespace WordGit
                         throw new InvalidOperationException("此窗口的文档已变化，请先刷新Git树。");
                     if (action == HistoryAction.RelinkHistory)
                     {
-                        using (var dialog = new RelinkHistoryDialog(path))
-                        {
-                            if (dialog.ShowDialog(DialogPlacement.Prepare(dialog, word.Owner)) != DialogResult.OK) return;
-                            var request = dialog.ConfirmedRequest;
-                            EnsureIdle(path);
-                            RunInBackground(path, "关联已有历史", async token =>
-                                Json.String(await Task.Run(() => Kernel.Call("history/relink/apply", request)), "message"),
-                                false, () => panes.RefreshDocument(path));
-                        }
+                        SelectHistoryRepository(path, () => panes.RefreshDocument(path));
                         return;
                     }
                     if (action == HistoryAction.CopyWithHistory)
@@ -1197,6 +1295,7 @@ namespace WordGit
 
         private void RefreshPane(string previousPath)
         {
+            branchDirty = true;
             if (panes == null || application == null) return;
             try
             {

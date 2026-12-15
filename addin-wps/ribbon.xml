@@ -1,7 +1,7 @@
 <customUI xmlns="http://schemas.microsoft.com/office/2006/01/customui" onLoad="OnAddinLoad">
     <ribbon startFromScratch="false">
         <tabs>
-            <tab id="WordGitTab" label="WordGit">
+            <tab id="WordGitTab" getLabel="GetLabel">
                 <group id="WordGitVersions" label="本地提交">
                     <button id="WordGitCommit" label="提交版本" size="large" getImage="GetImage" onAction="OnAction" supertip="保存当前文档并创建本地提交。"/>
                     <button id="WordGitHistory" label="提交图" size="large" getImage="GetImage" onAction="OnAction" supertip="在右侧查看批注、修订、分支和提交记录。"/>

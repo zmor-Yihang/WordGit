@@ -821,7 +821,8 @@ namespace WordGit
             var ribbon = new System.Xml.XmlDocument();
             ribbon.LoadXml(markup);
             var tab = ribbon.GetElementsByTagName("tab").Cast<System.Xml.XmlElement>().Single();
-            if (tab.GetAttribute("label") != "WordGit")
+            if (ribbon.DocumentElement.GetAttribute("onLoad") != "OnRibbonLoad" ||
+                tab.GetAttribute("getLabel") != "GetTabLabel" || new Connect().GetTabLabel(null) != "WordGit")
                 throw new InvalidOperationException("Unexpected WordGit tab label");
             var groups = tab.ChildNodes.OfType<System.Xml.XmlElement>().Where(node => node.LocalName == "group").ToArray();
             if (!groups.Select(group => group.GetAttribute("label")).SequenceEqual(new[] { "本地", "版本管理", "比较与审阅", "分支", "远程协作", "稿件维护", "关于" }))

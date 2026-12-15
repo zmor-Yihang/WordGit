@@ -127,8 +127,26 @@ async function run() {
         app: () => ({}), showNotices: () => {}, showPane: () => {}, showUpdates: () => {},
         scheduleUpdateCheck: () => { requested++; }
     } };
-    vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../js/ribbon.js"), "utf8"), {window: ribbon, setTimeout: () => {}});
-    ribbon.OnAddinLoad({});
+    let tick, active = 'first.docx';
+    const pending = {};
+    ribbon.WordGit.activeDocument = () => active;
+    ribbon.WordGit.localPath = doc => doc;
+    ribbon.WordGit.call = (_, body) => new Promise(resolve => { pending[body.document] = resolve; });
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../js/ribbon.js"), "utf8"), {
+        window: ribbon, setTimeout: () => {}, clearInterval: () => {}, setInterval: fn => { tick = fn; }
+    });
+    ribbon.OnAddinLoad({ InvalidateControl: () => {} });
+    const label = () => ribbon.GetLabel({Id: 'WordGitTab'});
+    tick();
+    active = 'second.docx';
+    tick();
+    pending[active]({branch: '修改稿'});
+    pending['first.docx']({branch: 'main'});
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(label(), 'WordGit · 修改稿');
+    active = null;
+    tick();
+    assert.equal(label(), 'WordGit');
     assert.equal(requested, 0);
     ribbon.OnAction({Id: "WordGitUpdates"});
     assert.equal(requested, 0);

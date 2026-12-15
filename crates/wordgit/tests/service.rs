@@ -640,6 +640,8 @@ fn commit_branch_switch_round_trip() {
     );
     assert_eq!(prepared.status, 200, "{:?}", prepared.body);
     assert_eq!(prepared.body["changesFile"], true);
+    let current = || api(&service, "branch/current", serde_json::json!({ "document": path })).body;
+    assert_eq!(current(), serde_json::json!({ "branch": "main" }));
     let applied = api(
         &service,
         "plan/apply",
@@ -647,6 +649,7 @@ fn commit_branch_switch_round_trip() {
     );
     assert_eq!(applied.status, 200, "{:?}", applied.body);
     assert_eq!(std::fs::read(&document).unwrap(), docx("第一版"));
+    assert_eq!(current(), serde_json::json!({ "branch": "review" }));
     // A plan is single-use.
     assert_eq!(
         api(

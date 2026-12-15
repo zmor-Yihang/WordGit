@@ -56,7 +56,8 @@ namespace WordGit
                 var element = AutomationElement.FromPoint(point);
                 for (var depth = 0; depth < 3 && element != null && element.Current.ProcessId == processId; depth++)
                 {
-                    if (element.Current.ControlType == ControlType.TabItem && element.Current.Name == "WordGit")
+                    if (element.Current.ControlType == ControlType.TabItem && (element.Current.Name == "WordGit" ||
+                        element.Current.Name.StartsWith("WordGit · ", StringComparison.Ordinal)))
                     {
                         wordThread.Post(_ => { if (!disposed) activated(); }, null);
                         return;

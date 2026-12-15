@@ -274,6 +274,7 @@ pub fn dispatch(ctx: &Context, endpoint: &str, body: Value) -> Result<Value, Str
         "history/cleanup-deleted" => ctx.cleanup_deleted(&parse(body)?),
         "history/copy" => ctx.copy_history(&parse(body)?),
         "commit" => ctx.commit(&parse(body)?),
+        "branch/current" => ctx.current_branch(&parse(body)?),
         "branch/create" => ctx.create_branch(&parse(body)?),
         "branch/deletable" => ctx.deletable_branches(&parse(body)?),
         "branch/delete" => ctx.delete_branch(&parse(body)?),

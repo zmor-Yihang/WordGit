@@ -252,7 +252,18 @@ pub fn router(state: AppState) -> Router {
             ),
         );
     route!(api, "/api/v1/status", Context::status);
+    route!(api, "/api/v1/branch/current", Context::current_branch);
     route!(api, "/api/v1/history", Context::history);
+    api = api.route(
+        "/api/v1/history/relink-repository/preview",
+        post(|State(state): State<AppState>, Json(body): Json<Value>| async move {
+            blocking(state, body, false, |ctx, request| {
+                let document = request.get("document").and_then(Value::as_str).ok_or_else(|| Error::invalid("缺少 document。"))?;
+                let repository = request.get("repository").and_then(Value::as_str).ok_or_else(|| Error::invalid("缺少 repository。"))?;
+                ctx.relink_preview_repository(document, repository)
+            }).await
+        }),
+    );
     route!(
         api,
         "/api/v1/history/cleanup-deleted",
@@ -265,6 +276,18 @@ pub fn router(state: AppState) -> Router {
     );
     route!(api, "/api/v1/history/copy", Context::copy_history);
     api = api
+        .route(
+            "/api/v1/history/relink-repository/apply",
+            post(|State(state): State<AppState>, Json(body): Json<Value>| async move {
+                blocking(state, body, true, |ctx, request| {
+                    let document = request.get("document").and_then(Value::as_str).ok_or_else(|| Error::invalid("缺少 document。"))?;
+                    let repository = request.get("repository").and_then(Value::as_str).ok_or_else(|| Error::invalid("缺少 repository。"))?;
+                    let head = request.get("expectedHead").and_then(Value::as_str).ok_or_else(|| Error::invalid("缺少 expectedHead。"))?;
+                    let branch = request.get("expectedBranch").and_then(Value::as_str).ok_or_else(|| Error::invalid("缺少 expectedBranch。"))?;
+                    ctx.relink_apply_repository(document, repository, head, branch)
+                }).await
+            }),
+        )
         .route(
             "/api/v1/history/relink/apply",
             post(

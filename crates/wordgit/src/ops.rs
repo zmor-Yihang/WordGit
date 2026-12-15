@@ -124,6 +124,10 @@ impl Context {
     }
 
     fn repo_for_history(&self, history_path: &Path) -> Result<Repo> {
+        self.resolve_repo(history_path, true)
+    }
+
+    fn resolve_repo(&self, history_path: &Path, _initialize_fresh: bool) -> Result<Repo> {
         let maintenance = Arc::clone(&self.maintenance);
         let hook: history::CommitHook = Arc::new(move |path: &Path| maintenance.schedule(path));
         #[cfg(windows)]
@@ -135,7 +139,7 @@ impl Context {
                         // Same path, different Windows file ID: this is a newly created file.
                         // Give it a fresh repository keyed by its current file identity.
                         let fresh = self.paths.repositories().join(format!("{}.git", history::sha256_hex(identity.as_bytes())));
-                        if !fresh.join("HEAD").is_file() {
+                        if _initialize_fresh && !fresh.join("HEAD").is_file() {
                             Repo::open(fresh.clone(), self.git.as_deref(), None)?.ensure_repository()?;
                         }
                         fresh
@@ -501,6 +505,15 @@ impl Context {
     }
 
     /// Everything the history pane needs for one document.
+    // Opening a document must not initialize a repository or scan its history.
+    pub fn current_branch(&self, request: &DocumentRequest) -> Result<Value> {
+        let path = document_path(&request.document)?;
+        let history_path = review::history_path(&self.paths, &path)?;
+        let repo = self.resolve_repo(&history_path, false)?;
+        let branch = if repo.exists() { Some(repo.active_branch()?) } else { None };
+        Ok(json!({ "branch": branch }))
+    }
+
     pub fn status(&self, request: &DocumentRequest) -> Result<Value> {
         let path = document_path(&request.document)?;
         let review = PendingReview::load(&self.paths, &path)?;
@@ -713,6 +726,68 @@ impl Context {
             let _ = request;
             Ok(json!({ "linked": false }))
         }
+    }
+
+    fn selected_repository_path(&self, repository: &str) -> Result<PathBuf> {
+        let path = PathBuf::from(repository);
+        let repositories = self.paths.repositories();
+        if !path.is_absolute()
+            || path.extension().and_then(|extension| extension.to_str()) != Some("git")
+            || !wordgit_core::paths::starts_with_folder(&path, &repositories)
+        {
+            return Err(Error::invalid("请选择 WordGit repositories 目录内的 .git 历史仓库。"));
+        }
+        Ok(path)
+    }
+
+    pub fn relink_preview_repository(&self, document: &str, repository: &str) -> Result<Value> {
+        let _access = crate::data_directory::access_lock(&self.paths, false)?;
+        let current = self.open_original(document, "关联已有历史")?;
+        if self.paths.is_session_file(&current.path) {
+            return Err(Error::invalid("请在本地原稿中关联历史，不要使用临时审阅稿。"));
+        }
+        let source_path = self.selected_repository_path(repository)?;
+        if fsutil::same_path(&source_path, current.repo.path()) {
+            return Err(Error::invalid("所选仓库已经属于当前稿件。"));
+        }
+        if current.repo.path().exists() {
+            return Err(Error::invalid("当前稿件已有历史，不能覆盖。"));
+        }
+        let source = Repo::open(source_path, self.git.as_deref(), None)?;
+        let _lock = source.lock()?;
+        let view = source.read_view()?;
+        let head = view.remote.local_tip.ok_or_else(|| Error::invalid("所选仓库没有提交。"))?;
+        Ok(json!({
+            "repository": source.path(),
+            "head": head,
+            "branch": view.remote.local_branch,
+            "branches": view.branches,
+            "history": view.history.into_iter().take(5).map(|revision| json!({
+                "id": revision.id, "subject": revision.subject
+            })).collect::<Vec<_>>(),
+            "hasRemote": view.remote.linked
+        }))
+    }
+
+    pub fn relink_apply_repository(&self, document: &str, repository: &str, expected_head: &str, expected_branch: &str) -> Result<Value> {
+        let _access = crate::data_directory::access_lock(&self.paths, true)?;
+        let current = self.open_original(document, "关联已有历史")?;
+        if self.paths.is_session_file(&current.path) {
+            return Err(Error::invalid("请在本地原稿中关联历史，不要使用临时审阅稿。"));
+        }
+        let source_path = self.selected_repository_path(repository)?;
+        let source = Repo::open(source_path, self.git.as_deref(), None)?;
+        if current.repo.path().exists() {
+            return Err(Error::invalid("当前稿件已有历史，不能覆盖。"));
+        }
+        let _lock = source.lock()?;
+        let request = RelinkRequest {
+            document: document.into(),
+            previous_document: current.path.clone(),
+            expected_head: Some(expected_head.into()),
+            expected_branch: Some(expected_branch.into()),
+        };
+        self.copy_relinked_history(&current, &source, &request, false, false, || Ok(()))
     }
 
     fn relink_repositories(&self, request: &RelinkRequest) -> Result<(Opened, Repo)> {
