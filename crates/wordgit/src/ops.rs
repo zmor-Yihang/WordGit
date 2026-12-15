@@ -731,13 +731,24 @@ impl Context {
     fn selected_repository_path(&self, repository: &str) -> Result<PathBuf> {
         let path = PathBuf::from(repository);
         let repositories = self.paths.repositories();
-        if !path.is_absolute()
-            || path.extension().and_then(|extension| extension.to_str()) != Some("git")
-            || !wordgit_core::paths::starts_with_folder(&path, &repositories)
-        {
+        if !path.is_absolute() || path.extension().and_then(|extension| extension.to_str()) != Some("git") {
             return Err(Error::invalid("请选择 WordGit repositories 目录内的 .git 历史仓库。"));
         }
-        Ok(path)
+        let canonical_path = std::fs::canonicalize(&path)
+            .map_err(|_| Error::invalid("所选历史仓库不存在或不可访问。"))?;
+        let canonical_repositories = std::fs::canonicalize(&repositories)
+            .map_err(|_| Error::invalid("WordGit 历史目录不可访问。"))?;
+        if !wordgit_core::paths::starts_with_folder(&canonical_path, &canonical_repositories) {
+            return Err(Error::invalid("请选择 WordGit repositories 目录内的 .git 历史仓库。"));
+        }
+        let metadata = std::fs::symlink_metadata(&path)?;
+        if !metadata.is_dir() || crate::data_directory::is_link(&metadata) {
+            return Err(Error::invalid("所选历史仓库必须是普通文件夹。"));
+        }
+        if std::fs::symlink_metadata(path.join("objects/info/alternates")).is_ok() {
+            return Err(Error::invalid("所选仓库引用外部对象，不能安全复制。"));
+        }
+        Ok(canonical_path)
     }
 
     pub fn relink_preview_repository(&self, document: &str, repository: &str) -> Result<Value> {

@@ -387,26 +387,23 @@ namespace WordGit
             if (String.IsNullOrEmpty(dataDirectory)) throw new InvalidOperationException("请更新 WordGit 内核后再选择历史仓库。");
             var repositories = Path.Combine(dataDirectory, "repositories");
             if (!Directory.Exists(repositories)) throw new DirectoryNotFoundException("WordGit 历史目录不存在：" + repositories);
-            using (var picker = new OpenFileDialog
+            using (var picker = new FolderBrowserDialog
             {
-                Title = "选择要关联的 WordGit 历史仓库",
-                Filter = "Git 仓库 HEAD|HEAD|所有文件|*.*",
-                InitialDirectory = repositories,
-                CheckFileExists = true,
-                Multiselect = false
+                Description = "打开 repositories 目录，选择要关联的 .git 历史仓库文件夹。",
+                SelectedPath = repositories,
+                ShowNewFolderButton = false
             })
             {
                 if (picker.ShowDialog(word.Owner) != DialogResult.OK) return;
-                var selected = Path.GetFullPath(picker.FileName);
+                var repository = Path.GetFullPath(picker.SelectedPath);
                 var root = Path.GetFullPath(repositories).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                if (!selected.StartsWith(root, StringComparison.OrdinalIgnoreCase) ||
-                    !String.Equals(Path.GetFileName(selected), "HEAD", StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("请选择 repositories 目录中历史仓库文件夹里的 HEAD 文件。");
-                var repository = Directory.GetParent(Path.GetDirectoryName(selected));
-                if (repository == null || !repository.Name.EndsWith(".git", StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("所选文件不属于有效的历史仓库。");
+                if (!repository.StartsWith(root, StringComparison.OrdinalIgnoreCase) ||
+                    !Path.GetFileName(repository).EndsWith(".git", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("请选择 repositories 目录中的 .git 历史仓库文件夹。");
                 EnsureIdle(document);
-                using (var dialog = new RelinkRepositoryDialog(document, repository.FullName))
+                if (!(bool)((dynamic)word.Current()).Saved)
+                    throw new InvalidOperationException("请先保存当前文档，再关联历史仓库。");
+                using (var dialog = new RelinkRepositoryDialog(document, repository))
                 {
                     if (dialog.ShowDialog(DialogPlacement.Prepare(dialog, word.Owner)) != DialogResult.OK) return;
                     var request = dialog.ConfirmedRequest;
