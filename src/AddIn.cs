@@ -8,9 +8,9 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 [assembly: ComVisible(false)]
-[assembly: System.Reflection.AssemblyVersion("0.17.2.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.17.2.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("0.17.2")]
+[assembly: System.Reflection.AssemblyVersion("0.17.3.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.17.3.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("0.17.3")]
 [assembly: System.Reflection.AssemblyProduct("WordGit")]
 [assembly: System.Reflection.AssemblyTitle("WordGit Word 版本管理插件")]
 
@@ -322,7 +322,7 @@ namespace WordGit
   </group>
   <group id=""WordGitMaintenance"" label=""稿件维护"">
     <button id=""WordGitCleanupDeleted"" label=""&#x202F;清&#x2060;理&#x2060;已&#x2060;删&#x2060;除&#x2060;稿&#x2060;件&#x202F;"" size=""large"" imageMso=""Delete"" onAction=""OnCleanupDeleted"" supertip=""清理源文件已经删除且可以明确识别的历史仓库。"" />
-    <button id=""WordGitRelinkHistory"" label=""&#x202F;手&#x2060;动&#x2060;关&#x2060;联&#x2060;历&#x2060;史&#x202F;"" size=""large"" imageMso=""HyperlinkInsert"" onAction=""OnRelinkHistory"" supertip=""打开 WordGit 数据目录，手动选择要关联的历史仓库。"" />
+    <button id=""WordGitRelinkHistory"" label=""&#x202F;手&#x2060;动&#x2060;关&#x2060;联&#x2060;历&#x2060;史&#x202F;"" size=""large"" imageMso=""HyperlinkInsert"" onAction=""OnRelinkHistory"" supertip=""在 WordGit 数据目录的 repositories 文件夹中选择要关联的 .git 历史仓库。"" />
     <button id=""WordGitCopyWithHistory"" label=""&#x202F;复&#x2060;制&#x2060;并&#x2060;关&#x2060;联&#x2060;历&#x2060;史&#x202F;"" size=""large"" imageMso=""Copy"" onAction=""OnCopyWithHistory"" supertip=""复制当前稿件并建立与源稿件独立的历史。"" />
   </group>
   <group id=""WordGitInformation"" label=""关于"">
@@ -396,7 +396,8 @@ namespace WordGit
             {
                 if (picker.ShowDialog(word.Owner) != DialogResult.OK) return;
                 var repository = Path.GetFullPath(picker.SelectedPath);
-                var root = Path.GetFullPath(repositories).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                var rootPath = Path.GetFullPath(repositories).TrimEnd(Path.DirectorySeparatorChar);
+                var root = rootPath + Path.DirectorySeparatorChar;
                 if (!repository.StartsWith(root, StringComparison.OrdinalIgnoreCase) ||
                     !Path.GetFileName(repository).EndsWith(".git", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("请选择 repositories 目录中的 .git 历史仓库文件夹。");

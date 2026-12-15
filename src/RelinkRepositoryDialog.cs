@@ -16,6 +16,12 @@ namespace WordGit
         private bool loading;
         internal Dictionary<string, object> ConfirmedRequest { get; private set; }
 
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) details.Dispose();
+            base.Dispose(disposing);
+        }
+
         internal RelinkRepositoryDialog(string document, string repository)
         {
             this.document = document;
@@ -65,7 +71,7 @@ namespace WordGit
                         r.Id.Substring(0, Math.Min(8, r.Id.Length)) + "  " + r.Subject)) +
                     "\r\n\r\n确认后会复制历史，保留所选仓库。";
                 ConfirmedRequest = ServiceClient.Args("document", document, "repository", repository,
-                    "expectedHead", head, "expectedBranch", branch);
+                    "expectedHead", head, "expectedBranch", Json.String(result, "expectedBranch") ?? branch);
                 confirm.Enabled = true;
             }
             catch (Exception error) { if (!IsDisposed && !Disposing) details.Text = error.Message; }

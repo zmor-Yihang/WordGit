@@ -219,6 +219,15 @@ pub struct RelinkRequest {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct RelinkRepositoryRequest {
+    pub document: String,
+    pub repository: String,
+    pub expected_head: Option<String>,
+    pub expected_branch: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CopyHistoryRequest {
     source_document: String,
     target_document: String,
@@ -738,7 +747,7 @@ impl Context {
             .map_err(|_| Error::invalid("所选历史仓库不存在或不可访问。"))?;
         let canonical_repositories = std::fs::canonicalize(&repositories)
             .map_err(|_| Error::invalid("WordGit 历史目录不可访问。"))?;
-        if !wordgit_core::paths::starts_with_folder(&canonical_path, &canonical_repositories) {
+        if canonical_path.parent() != Some(canonical_repositories.as_path()) {
             return Err(Error::invalid("请选择 WordGit repositories 目录内的 .git 历史仓库。"));
         }
         let metadata = std::fs::symlink_metadata(&path)?;
@@ -751,7 +760,9 @@ impl Context {
         Ok(canonical_path)
     }
 
-    pub fn relink_preview_repository(&self, document: &str, repository: &str) -> Result<Value> {
+    pub fn relink_preview_repository(&self, request: &RelinkRepositoryRequest) -> Result<Value> {
+        let document = &request.document;
+        let repository = &request.repository;
         let _access = crate::data_directory::access_lock(&self.paths, false)?;
         let current = self.open_original(document, "关联已有历史")?;
         if self.paths.is_session_file(&current.path) {
@@ -765,13 +776,17 @@ impl Context {
             return Err(Error::invalid("当前稿件已有历史，不能覆盖。"));
         }
         let source = Repo::open(source_path, self.git.as_deref(), None)?;
+        if !source.exists() {
+            return Err(Error::invalid("所选文件夹不是有效的 Git 历史仓库。"));
+        }
         let _lock = source.lock()?;
         let view = source.read_view()?;
         let head = view.remote.local_tip.ok_or_else(|| Error::invalid("所选仓库没有提交。"))?;
         Ok(json!({
             "repository": source.path(),
             "head": head,
-            "branch": view.remote.local_branch,
+            "branch": view.remote.local_branch.clone(),
+            "expectedBranch": view.remote.local_branch,
             "branches": view.branches,
             "history": view.history.into_iter().take(5).map(|revision| json!({
                 "id": revision.id, "subject": revision.subject
@@ -780,7 +795,11 @@ impl Context {
         }))
     }
 
-    pub fn relink_apply_repository(&self, document: &str, repository: &str, expected_head: &str, expected_branch: &str) -> Result<Value> {
+    pub fn relink_apply_repository(&self, request: &RelinkRepositoryRequest) -> Result<Value> {
+        let document = &request.document;
+        let repository = &request.repository;
+        let expected_head = request.expected_head.as_deref().ok_or_else(|| Error::invalid("缺少 expectedHead。"))?;
+        let expected_branch = request.expected_branch.as_deref().ok_or_else(|| Error::invalid("缺少 expectedBranch。"))?;
         let _access = crate::data_directory::access_lock(&self.paths, true)?;
         let current = self.open_original(document, "关联已有历史")?;
         if self.paths.is_session_file(&current.path) {
@@ -788,16 +807,19 @@ impl Context {
         }
         let source_path = self.selected_repository_path(repository)?;
         let source = Repo::open(source_path, self.git.as_deref(), None)?;
+        if !source.exists() {
+            return Err(Error::invalid("所选文件夹不是有效的 Git 历史仓库。"));
+        }
         if current.repo.path().exists() {
             return Err(Error::invalid("当前稿件已有历史，不能覆盖。"));
         }
-        let _lock = source.lock()?;
         let request = RelinkRequest {
             document: document.into(),
             previous_document: current.path.clone(),
             expected_head: Some(expected_head.into()),
             expected_branch: Some(expected_branch.into()),
         };
+        let _lock = source.lock()?;
         self.copy_relinked_history(&current, &source, &request, false, false, || Ok(()))
     }
 
@@ -986,7 +1008,7 @@ impl Context {
             let _ = std::fs::remove_dir_all(&stage);
         }
         result?;
-        Ok(json!({ "message": "已关联已有历史。原文件及原仓库均未改动。" }))
+        Ok(json!({ "message": "已关联所选历史仓库。原文件及原仓库均未改动。" }))
     }
 
     pub fn cleanup_deleted(&self, _request: &CleanupDeletedRequest) -> Result<Value> {

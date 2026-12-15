@@ -257,11 +257,7 @@ pub fn router(state: AppState) -> Router {
     api = api.route(
         "/api/v1/history/relink-repository/preview",
         post(|State(state): State<AppState>, Json(body): Json<Value>| async move {
-            blocking(state, body, false, |ctx, request| {
-                let document = request.get("document").and_then(Value::as_str).ok_or_else(|| Error::invalid("缺少 document。"))?;
-                let repository = request.get("repository").and_then(Value::as_str).ok_or_else(|| Error::invalid("缺少 repository。"))?;
-                ctx.relink_preview_repository(document, repository)
-            }).await
+            blocking(state, body, false, |ctx, request| ctx.relink_preview_repository(&request)).await
         }),
     );
     route!(
@@ -279,13 +275,7 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/v1/history/relink-repository/apply",
             post(|State(state): State<AppState>, Json(body): Json<Value>| async move {
-                blocking(state, body, true, |ctx, request| {
-                    let document = request.get("document").and_then(Value::as_str).ok_or_else(|| Error::invalid("缺少 document。"))?;
-                    let repository = request.get("repository").and_then(Value::as_str).ok_or_else(|| Error::invalid("缺少 repository。"))?;
-                    let head = request.get("expectedHead").and_then(Value::as_str).ok_or_else(|| Error::invalid("缺少 expectedHead。"))?;
-                    let branch = request.get("expectedBranch").and_then(Value::as_str).ok_or_else(|| Error::invalid("缺少 expectedBranch。"))?;
-                    ctx.relink_apply_repository(document, repository, head, branch)
-                }).await
+                blocking(state, body, true, |ctx, request| ctx.relink_apply_repository(&request)).await
             }),
         )
         .route(
