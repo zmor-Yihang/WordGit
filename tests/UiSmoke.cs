@@ -61,6 +61,22 @@ namespace WordGit
                 VerifyRevisionActions(args[0]);
                 VerifyAsyncHistoryPane(args[0], items);
                 VerifyPaneReuse(items);
+                foreach (var backup in new[] { false, true })
+                using (var relink = new RelinkRepositoryDialog("test.docx", @"D:\ProgramFiles\WordGit\repositories\" + new string('a', 120) + ".git",
+                    () => System.Threading.Tasks.Task.FromResult(ServiceClient.Args("head", one, "branch", "release",
+                        "currentState", backup ? "main @ " + three : null, "branches", new[] { "main", "release" }))))
+                {
+                    relink.Size = relink.MinimumSize;
+                    Render(relink, Path.Combine(args[0], backup ? "relink-backup.png" : "relink.png"));
+                    relink.Show();
+                    Application.DoEvents();
+                    var action = Descendants(relink).OfType<Button>().Single(b => b.Text == (backup ? "备份并切换历史" : "确认关联"));
+                    if (!action.Visible || !action.Enabled || !relink.ClientRectangle.Contains(relink.RectangleToClient(action.RectangleToScreen(action.ClientRectangle))))
+                        throw new InvalidOperationException("Relink action inaccessible");
+                    action.PerformClick();
+                    if (relink.DialogResult != DialogResult.OK || relink.ConfirmedRequest.ContainsKey("backupCurrent") != backup)
+                        throw new InvalidOperationException("Relink confirmation failed");
+                }
                 VerifyMergeDraftPane(args[0], one, three);
                 using (var compare = new HistoryDialog("论文独创性声明.docx", items, true, one, command: HistoryAction.Compare))
                 {

@@ -2,7 +2,7 @@
 
 ## 当前版本
 
-WordGit 0.17.3 将当前分支显示在 Word 和 WPS 底部状态栏，并支持从数据目录手动选择历史仓库关联稿件。GitHub Release 和插件更新窗口共用 `CHANGELOG.md` 中本版本的内容。
+WordGit 0.17.4 将当前分支显示在 Word 和 WPS 底部状态栏，并支持从数据目录手动选择历史仓库关联稿件。GitHub Release 和插件更新窗口共用 `CHANGELOG.md` 中本版本的内容。
 
 0.12.0 把版本历史统一到 Rust 内核：
 

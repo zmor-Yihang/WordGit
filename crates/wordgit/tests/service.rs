@@ -516,6 +516,41 @@ fn cleans_history_for_deleted_documents_only() {
 }
 
 #[test]
+fn manual_relink_preserves_current_history_and_document() {
+    use serde_json::json;
+    let service = start();
+    let document = service.home.join("当前.docx");
+    let source = service.home.join("原稿.docx");
+    for path in [&document, &source] {
+        std::fs::write(path, docx(path.to_str().unwrap())).unwrap();
+        assert_eq!(api(&service, "commit", json!({"document": path, "message": "初稿"})).status, 200);
+    }
+    let status = |path: &PathBuf| api(&service, "status", json!({"document": path})).body;
+    let old = status(&document);
+    let selected = status(&source);
+    let bytes = std::fs::read(&document).unwrap();
+    let mut req = json!({"document": document, "repository": selected["repository"]});
+    let preview = "history/relink-repository/preview";
+    let apply = "history/relink-repository/apply";
+    let result = api(&service, preview, req.clone());
+    assert_eq!(result.status, 200, "{:?}", result.body);
+    req["expectedHead"] = result.body["head"].clone();
+    req["expectedBranch"] = result.body["branch"].clone();
+    assert_eq!(api(&service, apply, req.clone()).status, 400);
+    req["backupCurrent"] = result.body["currentState"].clone();
+    let linked = api(&service, apply, req.clone());
+    assert_eq!(linked.status, 200, "{:?}", linked.body);
+    assert_eq!(status(&document)["head"], selected["head"]);
+    assert_eq!(status(&source)["head"], selected["head"]);
+    assert_eq!(std::fs::read(&document).unwrap(), bytes);
+    assert_eq!(api(&service, apply, req.clone()).status, 400);
+    req["repository"] = old["repository"].clone();
+    assert_eq!(api(&service, preview, req.clone()).status, 400);
+    req["repository"] = linked.body["backup"].clone();
+    assert_eq!(api(&service, preview, req).body["head"], old["head"]);
+}
+
+#[test]
 fn relinks_renamed_document_without_changing_either_copy() {
     use serde_json::json;
     use std::fs;

@@ -222,6 +222,7 @@ pub struct RelinkRequest {
 pub struct RelinkRepositoryRequest {
     pub document: String,
     pub repository: String,
+    pub backup_current: Option<String>,
     pub expected_head: Option<String>,
     pub expected_branch: Option<String>,
 }
@@ -719,7 +720,7 @@ impl Context {
                     {
                         return Err(Error::invalid("稿件路径或文件身份已变化，未自动关联历史。"));
                     }
-                    Ok(())
+                    Ok(false)
                 },
             )?;
             if let Err(error) = self.store_file_identity(&current, new_id.clone()) {
@@ -760,6 +761,32 @@ impl Context {
         Ok(canonical_path)
     }
 
+    fn current_relink_state(current: &Repo, source: &Path) -> Result<Option<String>> {
+        let path = current.path();
+        match path.symlink_metadata() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e.into()),
+            Ok(meta) if !meta.is_dir() || crate::data_directory::is_link(&meta) => {
+                return Err(Error::invalid("当前仓库必须是普通文件夹。"));
+            }
+            Ok(_) => {}
+        }
+        if fsutil::same_path(source, &std::fs::canonicalize(path)?) {
+            return Err(Error::invalid("所选仓库已经属于当前稿件。"));
+        }
+        let _lock = current.lock()?;
+        let _packing = current.try_repack_lock()?
+            .ok_or_else(|| Error::invalid("当前历史正在整理，请稍后重试。"))?;
+        if journal::read(current)?.is_some() {
+            return Err(Error::invalid("当前仓库有未完成的恢复操作，请先处理。"));
+        }
+        if !current.exists() {
+            return Ok(Some("未初始化".into()));
+        }
+        Ok(Some(format!("{} @ {}", current.active_branch()?,
+            current.head()?.unwrap_or_else(|| "暂无提交".into()))))
+    }
+
     pub fn relink_preview_repository(&self, request: &RelinkRepositoryRequest) -> Result<Value> {
         let document = &request.document;
         let repository = &request.repository;
@@ -769,12 +796,7 @@ impl Context {
             return Err(Error::invalid("请在本地原稿中关联历史，不要使用临时审阅稿。"));
         }
         let source_path = self.selected_repository_path(repository)?;
-        if fsutil::same_path(&source_path, current.repo.path()) {
-            return Err(Error::invalid("所选仓库已经属于当前稿件。"));
-        }
-        if current.repo.path().exists() {
-            return Err(Error::invalid("当前稿件已有历史，不能覆盖。"));
-        }
+        let current_state = Self::current_relink_state(&current.repo, &source_path)?;
         let source = Repo::open(source_path, self.git.as_deref(), None)?;
         if !source.exists() {
             return Err(Error::invalid("所选文件夹不是有效的 Git 历史仓库。"));
@@ -784,6 +806,7 @@ impl Context {
         let head = view.remote.local_tip.ok_or_else(|| Error::invalid("所选仓库没有提交。"))?;
         Ok(json!({
             "repository": source.path(),
+            "currentState": current_state,
             "head": head,
             "branch": view.remote.local_branch.clone(),
             "expectedBranch": view.remote.local_branch,
@@ -810,8 +833,9 @@ impl Context {
         if !source.exists() {
             return Err(Error::invalid("所选文件夹不是有效的 Git 历史仓库。"));
         }
-        if current.repo.path().exists() {
-            return Err(Error::invalid("当前稿件已有历史，不能覆盖。"));
+        let expected = request.backup_current.as_ref();
+        if Self::current_relink_state(&current.repo, source.path())?.as_ref() != expected {
+            return Err(Error::invalid("当前仓库已变化或尚未确认备份，请重新预览。"));
         }
         let request = RelinkRequest {
             document: document.into(),
@@ -819,8 +843,12 @@ impl Context {
             expected_head: Some(expected_head.into()),
             expected_branch: Some(expected_branch.into()),
         };
-        let _lock = source.lock()?;
-        self.copy_relinked_history(&current, &source, &request, false, false, || Ok(()))
+        self.copy_relinked_history(&current, &source, &request, false, false, || {
+            if Self::current_relink_state(&current.repo, source.path())?.as_ref() != expected {
+                return Err(Error::invalid("当前仓库已变化，请重新预览。"));
+            }
+            Ok(expected.is_some())
+        })
     }
 
     fn relink_repositories(&self, request: &RelinkRequest) -> Result<(Opened, Repo)> {
@@ -881,7 +909,7 @@ impl Context {
     pub fn relink_apply(&self, request: &RelinkRequest) -> Result<Value> {
         let _access = crate::data_directory::access_lock(&self.paths, true)?;
         let (current, source) = self.relink_repositories(request)?;
-        self.copy_relinked_history(&current, &source, request, false, false, || Ok(()))
+        self.copy_relinked_history(&current, &source, request, false, false, || Ok(false))
     }
 
     pub fn copy_history(&self, request: &CopyHistoryRequest) -> Result<Value> {
@@ -931,7 +959,7 @@ impl Context {
             &target,
             true,
             true,
-            || Ok(()),
+            || Ok(false),
         );
         if result.is_err() {
             fsutil::try_remove(&target_path);
@@ -950,7 +978,7 @@ impl Context {
         request: &RelinkRequest,
         automatic: bool,
         detach_remote: bool,
-        verify: impl FnOnce() -> Result<()>,
+        verify_and_allow_backup: impl FnOnce() -> Result<bool>,
     ) -> Result<Value> {
         let _lock = source.lock()?;
         let _packing = source
@@ -981,33 +1009,53 @@ impl Context {
         }
         #[cfg(not(unix))]
         std::fs::create_dir(&stage)?;
+        let mut backup = None;
         let result = (|| -> Result<()> {
             crate::data_directory::copy_verified_except(
                 source.path(),
                 &stage,
                 &["wordgit.lock", "wordgit-repack.lock"],
             )?;
-            match current.repo.path().symlink_metadata() {
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(error) => return Err(error.into()),
-                Ok(_) => return Err(Error::invalid("当前稿件已有仓库，不能覆盖。")),
-            }
             if detach_remote {
                 Repo::open(stage.clone(), self.git.as_deref(), None)?.detach_inherited_remotes()?;
             }
-            verify()?;
-            // A published WordGit repository is nonempty, so rename cannot overwrite it.
-            std::fs::rename(&stage, current.repo.path())?;
-            fsutil::sync_parent(current.repo.path());
             let owner = serde_json::to_vec(&current.path)
                 .map_err(|_| Error::data("无法记录稿件的当前路径。"))?;
-            fsutil::write_durable(&current.repo.path().join(DOCUMENT_OWNER_FILE), &owner)?;
+            fsutil::write_durable(&stage.join(DOCUMENT_OWNER_FILE), &owner)?;
+            let target = current.repo.path();
+            if verify_and_allow_backup()? {
+                let path = self.paths.repositories().join(format!(
+                    "relink-backup-{}.git", wordgit_core::random_hex(12)
+                ));
+                std::fs::rename(target, &path)?;
+                backup = Some(path);
+            } else {
+                match target.symlink_metadata() {
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(error) => return Err(error.into()),
+                    Ok(_) => return Err(Error::invalid("当前稿件已有仓库，不能覆盖。")),
+                }
+            }
+            if let Err(error) = std::fs::rename(&stage, target) {
+                if let Some(path) = &backup {
+                    std::fs::rename(path, target).map_err(|_| Error::data(format!(
+                        "关联失败，原仓库保存在 {}", path.display()
+                    )))?;
+                }
+                return Err(error.into());
+            }
+            fsutil::sync_parent(target);
             Ok(())
         })();
         if result.is_err() {
             let _ = std::fs::remove_dir_all(&stage);
         }
         result?;
+        if let Some(path) = backup {
+            return Ok(json!({ "backup": path, "message": format!(
+                "已切换历史，文档内容未改动。原仓库已备份至 {}", path.display()
+            ) }));
+        }
         Ok(json!({ "message": "已关联所选历史仓库。原文件及原仓库均未改动。" }))
     }
 
@@ -1053,6 +1101,9 @@ impl Context {
             if path.extension().and_then(|ext| ext.to_str()) != Some("git")
                 || !entry.file_type()?.is_dir()
             {
+                continue;
+            }
+            if entry.file_name().to_string_lossy().starts_with("relink-backup-") {
                 continue;
             }
             let owner_path = path.join(DOCUMENT_OWNER_FILE);

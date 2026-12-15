@@ -83,7 +83,7 @@ namespace WordGit
                     Remove();
                     badge = new Badge { Host = hostHandle, Text = name, UseMnemonic = false,
                         TextAlign = ContentAlignment.MiddleCenter, AutoEllipsis = true,
-                        Font = new Font("Arial", SystemFonts.StatusFont.Size, SystemFonts.StatusFont.Style),
+                        Font = new Font("DengXian", SystemFonts.StatusFont.Size, SystemFonts.StatusFont.Style),
                         BackColor = SystemColors.Control, ForeColor = SystemColors.ControlText };
                 }
                 space.Width = Math.Min(space.Width, badge.PreferredWidth + space.Height / 2);
